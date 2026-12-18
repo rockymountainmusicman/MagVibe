@@ -9,6 +9,16 @@ MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), 
     setupKnob (drive, "drive", "DRIVE",    " dB", 1);
     setupKnob (mix,   "mix",   "DRY / WET", " %", 0);
     setupKnob (level, "level", "LEVEL",    " dB", 1);
+    for (int i = 0; i < proc.getNumPresets(); ++i)
+        presetBox.addItem (proc.getPresetName (i), i + 1);
+    presetBox.setTextWhenNothingSelected ("Presets");
+    presetBox.setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff22232a));
+    presetBox.setColour (juce::ComboBox::textColourId, juce::Colours::white);
+    presetBox.setColour (juce::ComboBox::outlineColourId, juce::Colour (0x55ffffff));
+    presetBox.setColour (juce::ComboBox::arrowColourId, juce::Colours::lightgrey);
+    presetBox.onChange = [this] { proc.applyPreset (presetBox.getSelectedId() - 1); };
+    addAndMakeVisible (presetBox);
+
     setResizable (true, true);
     setResizeLimits (700, 260, 1600, 600);
     setSize (900, 300);
@@ -60,6 +70,7 @@ void MagVibeEditor::paint (juce::Graphics& g)
 
 void MagVibeEditor::resized()
 {
+    presetBox.setBounds (getWidth() - 270, 16, 200, 28);
     auto r = getLocalBounds().reduced (14);
     ledRect = juce::Rectangle<float> ((float) getWidth() - 46.f, 22.f, 18.f, 18.f);
     r.removeFromTop (60);

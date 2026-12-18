@@ -52,7 +52,8 @@ MagVibeProcessor::MagVibeProcessor()
 bool MagVibeProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
     const auto in = l.getMainInputChannelSet(), out = l.getMainOutputChannelSet();
-    return in == out && (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo());
+    return (in == out && (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo()))
+        || (in == juce::AudioChannelSet::mono() && out == juce::AudioChannelSet::stereo());   // mono in, stereo out
 }
 
 void MagVibeProcessor::prepareToPlay (double sampleRate, int)
@@ -70,7 +71,10 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
     const int nch = juce::jmin (buffer.getNumChannels(), kMaxCh);
-    for (int i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i) buffer.clear (i, 0, n);
+    if (getTotalNumInputChannels() == 1 && nch == 2)
+        buffer.copyFrom (1, 0, buffer, 0, 0, n);   // mono in, stereo out: same signal on both sides
+    else
+        for (int i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i) buffer.clear (i, 0, n);
     if (nch == 0 || n == 0) return;
 
     mixSm.setTargetValue (pMix->load() * 0.01f);
@@ -132,6 +136,50 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
     }
     ledDisplay.store ((float) juce::jlimit (0.0, 1.0, (double) light / 3.9));
+}
+
+namespace
+{
+    struct Preset { juce::String name; std::vector<std::pair<juce::String, float>> values; };
+
+    const std::vector<Preset>& presetTable()
+    {
+        static const std::vector<Preset> t {
+        { "Default", {  } },
+        { "Slow Vibrato", { { "speed", 3.0f }, { "depth", 60.0f }, { "lag", 70.0f }, { "squash", 10.0f }, { "drive", 0.0f } } },
+        { "Smooth Tremolo", { { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f } } },
+        { "Fast Chop", { { "speed", 10.0f }, { "depth", 90.0f }, { "lag", 15.0f }, { "squash", 80.0f } } },
+        { "Squarewave Stutter", { { "speed", 7.0f }, { "depth", 100.0f }, { "lag", 5.0f }, { "squash", 100.0f }, { "drive", 6.0f } } },
+        { "Dirty Throb", { { "speed", 4.0f }, { "depth", 85.0f }, { "lag", 40.0f }, { "squash", 40.0f }, { "drive", 12.0f } } },
+        { "Subtle Shimmer", { { "speed", 6.0f }, { "depth", 30.0f }, { "lag", 80.0f }, { "squash", 0.0f }, { "mix", 70.0f } } }
+        };
+        return t;
+    }
+}
+
+int MagVibeProcessor::getNumPresets() const { return (int) presetTable().size(); }
+
+juce::String MagVibeProcessor::getPresetName (int index) const
+{
+    const auto& t = presetTable();
+    return juce::isPositiveAndBelow (index, (int) t.size()) ? t[(size_t) index].name : juce::String();
+}
+
+void MagVibeProcessor::applyPreset (int index)
+{
+    const auto& t = presetTable();
+    if (! juce::isPositiveAndBelow (index, (int) t.size())) return;
+
+    // every parameter goes back to its default first, except the ones a preset should not change
+    const juce::StringArray keep { "level" };
+    for (auto* prm : getParameters())
+        if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (prm))
+            if (! keep.contains (p->paramID))
+                p->setValueNotifyingHost (p->getDefaultValue());
+
+    for (const auto& kv : t[(size_t) index].values)
+        if (auto* p = apvts.getParameter (kv.first))
+            p->setValueNotifyingHost (p->convertTo0to1 (kv.second));
 }
 
 juce::AudioProcessorEditor* MagVibeProcessor::createEditor() { return new MagVibeEditor (*this); }
