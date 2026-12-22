@@ -16,10 +16,13 @@ endif()
 
 juce_add_plugin(MagVibe
     PRODUCT_NAME "MagVibe"
+    BUNDLE_ID com.ufxaudio.magvibe
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "MagVibe needs your audio input to process it."
     COMPANY_NAME "SparkAudio"
     PLUGIN_MANUFACTURER_CODE Spka
     PLUGIN_CODE Mgv1
-    FORMATS Standalone VST3
+    FORMATS Standalone VST3 AU
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
