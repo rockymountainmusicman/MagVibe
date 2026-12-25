@@ -10,6 +10,7 @@ MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), 
     setupKnob (drive, "drive", "DRIVE",    " dB", 1);
     setupKnob (mix,   "mix",   "DRY / WET", " %", 0);
     setupKnob (detune,"detune","MICRO PITCH"," ct", 1);
+    setupKnob (time,  "time",  "TIME",     " ms", 1);
     setupKnob (width, "width", "WIDTH",    " %",  0);
     setupKnob (level, "level", "LEVEL",    " dB", 1);
     for (int i = 0; i < proc.getNumPresets(); ++i)
@@ -34,8 +35,8 @@ MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), 
     addAndMakeVisible (presetBox);
 
     setResizable (true, true);
-    setResizeLimits (900, 260, 1800, 600);
-    setSize (1100, 300);
+    setResizeLimits (960, 260, 1900, 600);
+    setSize (1200, 300);
     startTimerHz (30);
 }
 MagVibeEditor::~MagVibeEditor() { stopTimer(); }
@@ -90,8 +91,8 @@ void MagVibeEditor::resized()
     auto r = getLocalBounds().reduced (14);
     ledRect = juce::Rectangle<float> ((float) getWidth() - 46.f, 22.f, 18.f, 18.f);
     r.removeFromTop (60);
-    const int w = r.getWidth() / 10;
-    for (auto* k : { &boost, &speed, &depth, &lag, &squash, &drive, &mix, &detune, &width, &level })
+    const int w = r.getWidth() / 11;
+    for (auto* k : { &boost, &speed, &depth, &lag, &squash, &drive, &mix, &detune, &time, &width, &level })
     {
         auto cell = r.removeFromLeft (w).reduced (6, 0);
         k->l.setBounds (cell.removeFromTop (20));
@@ -103,8 +104,8 @@ void MagVibeEditor::timerCallback()
 {
     led = proc.ledDisplay.load();
     const bool pedal = modeBox.getSelectedId() == 3;      // Boost belongs to the full pedal
-    const bool stereo = stereoBox.getSelectedId() == 2;   // Micro Pitch and Width belong to the stereo output
+    const bool stereo = stereoBox.getSelectedId() == 2;   // Micro Pitch, Time and Width belong to the stereo output
     const auto show = [] (Knob& k, bool on) { k.s.setEnabled (on); k.s.setAlpha (on ? 1.0f : 0.35f); k.l.setAlpha (on ? 1.0f : 0.35f); };
-    show (boost, pedal); show (detune, stereo); show (width, stereo);
+    show (boost, pedal); show (detune, stereo); show (time, stereo); show (width, stereo);
     repaint (ledRect.expanded (20.f).toNearestInt());
 }

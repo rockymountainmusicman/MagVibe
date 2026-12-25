@@ -39,7 +39,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout MagVibeProcessor::createLayo
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "width", 1 }, "Width",
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 60.0f, AudioParameterFloatAttributes().withLabel ("%")));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "detune", 1 }, "Micro Pitch",
-        NormalisableRange<float> (0.0f, 25.0f, 0.1f), 9.0f, AudioParameterFloatAttributes().withLabel ("cents")));
+        NormalisableRange<float> (0.0f, 50.0f, 0.1f), 9.0f, AudioParameterFloatAttributes().withLabel ("cents")));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "time", 1 }, "Time",
+        NormalisableRange<float> (0.0f, 40.0f, 0.1f), 6.0f, AudioParameterFloatAttributes().withLabel ("ms")));
     return { p.begin(), p.end() };
 }
 
@@ -61,6 +63,7 @@ MagVibeProcessor::MagVibeProcessor()
     pStereo = apvts.getRawParameterValue ("stereo");
     pWidth  = apvts.getRawParameterValue ("width");
     pDetune = apvts.getRawParameterValue ("detune");
+    pTime   = apvts.getRawParameterValue ("time");
 }
 
 bool MagVibeProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -162,7 +165,7 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     striker::Params boostParams; boostParams.boost = pBoost->load() * 0.01; boostParams.match = false;
     for (auto& b : booster) b.setLevel (boostParams);
     double swing = 0.0;
-    spread.set (pStereo->load() > 0.5f ? pWidth->load() * 0.01 : 0.0, pDetune->load());
+    spread.set (pStereo->load() > 0.5f ? pWidth->load() * 0.01 : 0.0, pDetune->load(), pTime->load());
     const double pedalGlide = 1.0 - std::exp (-1.0 / (0.02 * sr)), dcPole = std::exp (-juce::MathConstants<double>::twoPi * 5.0 / sr);
 
     float* data[kMaxCh] = { buffer.getWritePointer (0), nch > 1 ? buffer.getWritePointer (1) : nullptr };

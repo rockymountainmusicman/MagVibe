@@ -58,7 +58,7 @@ private:
 
     std::atomic<float> *pSpeed = nullptr, *pDepth = nullptr, *pLag = nullptr, *pSquash = nullptr,
                        *pDrive = nullptr, *pMix = nullptr, *pLevel = nullptr, *pMode = nullptr, *pBoost = nullptr,
-                       *pStereo = nullptr, *pWidth = nullptr, *pDetune = nullptr;
+                       *pStereo = nullptr, *pWidth = nullptr, *pDetune = nullptr, *pTime = nullptr;
 
     double sr = 44100.0;
     double lfoPhase = 0.0;

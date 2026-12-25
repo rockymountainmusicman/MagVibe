@@ -8,9 +8,9 @@ An LED-driven photoresistor lights up quickly and fades slowly. The Mode menu ch
 
 The Output menu chooses Mono or Stereo. **Mono** treats each channel the same, as the pedal does. **Stereo** keeps the pedal in
 the centre and adds a copy shifted up a few cents on the left and one shifted down on the right (TheMitch's micro pitch voices).
-Micro Pitch sets the shift and Width how loud the copies are. Stereo needs a stereo track, or a mono track with a stereo output.
+Micro Pitch sets the shift, Time how late the copies are, and Width how loud the copies are. Stereo needs a stereo track, or a mono track with a stereo output.
 
-Controls: Mode, Output, Micro Pitch and Width (Stereo only), Boost (Full Pedal only), Speed, Depth, Bulb Lag, Osc Shape, Drive (Q1 clipping), Dry/Wet, Level. Settings saved before 1.1 open in Tremolo.
+Controls: Mode, Output, Micro Pitch, Time and Width (Stereo only), Boost (Full Pedal only), Speed, Depth, Bulb Lag, Osc Shape, Drive (Q1 clipping), Dry/Wet, Level. Settings saved before 1.1 open in Tremolo.
 Licence note: JUCE is AGPLv3/commercial - see juce.com/juce-8-licence.
 
 ## Presets and window
