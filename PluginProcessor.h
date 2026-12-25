@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Adaa.h"
+#include "StereoSpread.h"
 #include "StrikerDsp.h"
 #include "VibeStage.h"
 
@@ -11,6 +12,7 @@
 // The two capacitors are solved exactly every sample (trapezoidal rule) while the LDR changes.
 // That is the Tremolo mode. In Vibrato mode the LDR and C2 form a phase shifter instead, which bends the pitch (VibeStage.h).
 // Full Pedal mode is a whole hand-built pedal: MOSFET booster (StrikerDsp.h) -> that vibrato -> Fetzer Valve JFET stage.
+// Stereo output puts micro-pitched copies of any mode to the left and right (StereoSpread.h).
 class MagVibeProcessor : public juce::AudioProcessor
 {
 public:
@@ -55,12 +57,14 @@ private:
     static constexpr int kMaxCh = 2;
 
     std::atomic<float> *pSpeed = nullptr, *pDepth = nullptr, *pLag = nullptr, *pSquash = nullptr,
-                       *pDrive = nullptr, *pMix = nullptr, *pLevel = nullptr, *pMode = nullptr, *pBoost = nullptr;
+                       *pDrive = nullptr, *pMix = nullptr, *pLevel = nullptr, *pMode = nullptr, *pBoost = nullptr,
+                       *pStereo = nullptr, *pWidth = nullptr, *pDetune = nullptr;
 
     double sr = 44100.0;
     double lfoPhase = 0.0;
     float light = 0.0f;                         // LDR illumination state (mA-equivalent, lagged)
     double vC2[kMaxCh] {}, i2p[kMaxCh] {}, vC3[kMaxCh] {}, i3p[kMaxCh] {};
+    magvibe::StereoSpread spread;
     // Vibrato mode
     magvibe::BulbLag bulb;
     magvibe::PhaseStage vibe[kMaxCh];

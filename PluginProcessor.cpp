@@ -35,6 +35,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout MagVibeProcessor::createLayo
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", StringArray { "Tremolo", "Vibrato", "Full Pedal" }, 0));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "boost", 1 }, "Boost",
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 20.0f, AudioParameterFloatAttributes().withLabel ("%")));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "stereo", 1 }, "Output", StringArray { "Mono", "Stereo" }, 0));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "width", 1 }, "Width",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 60.0f, AudioParameterFloatAttributes().withLabel ("%")));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "detune", 1 }, "Micro Pitch",
+        NormalisableRange<float> (0.0f, 25.0f, 0.1f), 9.0f, AudioParameterFloatAttributes().withLabel ("cents")));
     return { p.begin(), p.end() };
 }
 
@@ -53,6 +58,9 @@ MagVibeProcessor::MagVibeProcessor()
     pLevel  = apvts.getRawParameterValue ("level");
     pMode   = apvts.getRawParameterValue ("mode");
     pBoost  = apvts.getRawParameterValue ("boost");
+    pStereo = apvts.getRawParameterValue ("stereo");
+    pWidth  = apvts.getRawParameterValue ("width");
+    pDetune = apvts.getRawParameterValue ("detune");
 }
 
 bool MagVibeProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -71,6 +79,7 @@ void MagVibeProcessor::prepareToPlay (double sampleRate, int)
     for (auto& v : vibe) v.reset();
     for (int m = 0; m < numModes; ++m) { weight[m].reset (sr, 0.03); weight[m].setCurrentAndTargetValue (m == modeNow() ? 1.0f : 0.0f); }
     resetPedal();
+    spread.prepare (sr);
     mixSm.reset (sr, 0.03);   mixSm.setCurrentAndTargetValue (*pMix * 0.01f);
     levelSm.reset (sr, 0.03); levelSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain ((float) *pLevel));
     driveSm.reset (sr, 0.03); driveSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain ((float) *pDrive));
@@ -153,6 +162,7 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     striker::Params boostParams; boostParams.boost = pBoost->load() * 0.01; boostParams.match = false;
     for (auto& b : booster) b.setLevel (boostParams);
     double swing = 0.0;
+    spread.set (pStereo->load() > 0.5f ? pWidth->load() * 0.01 : 0.0, pDetune->load());
     const double pedalGlide = 1.0 - std::exp (-1.0 / (0.02 * sr)), dcPole = std::exp (-juce::MathConstants<double>::twoPi * 5.0 / sr);
 
     float* data[kMaxCh] = { buffer.getWritePointer (0), nch > 1 ? buffer.getWritePointer (1) : nullptr };
@@ -213,6 +223,7 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             }
             data[c][i] = wTrem >= 1.0f ? trem : trem * wTrem + vibOut * wVib + pedalOut * wPedal;
         }
+        if (nch == 2) spread.process (data[0][i], data[1][i]);
     }
     ledDisplay.store (modeNow() != tremolo ? (float) bulb.value() : (float) juce::jlimit (0.0, 1.0, (double) light / 3.9));
 }
@@ -234,7 +245,10 @@ namespace
         { "Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 20.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f } } },
         { "Pushed Pedal", { { "mode", 2.0f }, { "boost", 50.0f }, { "speed", 4.5f }, { "depth", 90.0f }, { "lag", 40.0f } } },
         { "Warm Wobble", { { "mode", 1.0f }, { "speed", 5.0f }, { "depth", 100.0f }, { "lag", 30.0f }, { "squash", 10.0f } } },
-        { "Swirl", { { "mode", 1.0f }, { "speed", 1.2f }, { "depth", 100.0f }, { "lag", 60.0f }, { "squash", 0.0f }, { "mix", 50.0f } } }
+        { "Swirl", { { "mode", 1.0f }, { "speed", 1.2f }, { "depth", 100.0f }, { "lag", 60.0f }, { "squash", 0.0f }, { "mix", 50.0f } } },
+        { "Wide Vibrato", { { "mode", 1.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f }, { "stereo", 1.0f } } },
+        { "Wide Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 20.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f }, { "stereo", 1.0f } } },
+        { "Wide Tremolo", { { "mode", 0.0f }, { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f }, { "stereo", 1.0f }, { "width", 80.0f } } }
         };
         return t;
     }
@@ -276,11 +290,14 @@ void MagVibeProcessor::setStateInformation (const void* data, int size)
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
         {
-            // settings saved before Vibrato mode existed keep the sound they were made with
+            // settings saved before Vibrato mode or stereo existed keep the sound they were made with
             const bool hasMode = xml->getChildByAttribute ("id", "mode") != nullptr;
+            const bool hasStereo = xml->getChildByAttribute ("id", "stereo") != nullptr;
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
             if (! hasMode)
                 if (auto* p = apvts.getParameter ("mode")) p->setValueNotifyingHost (0.0f);
+            if (! hasStereo)
+                if (auto* p = apvts.getParameter ("stereo")) p->setValueNotifyingHost (0.0f);
         }
 }
 

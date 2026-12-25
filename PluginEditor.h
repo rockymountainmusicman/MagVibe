@@ -12,8 +12,8 @@ public:
 private:
     void timerCallback() override;
 
-    juce::ComboBox presetBox, modeBox;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAtt;
+    juce::ComboBox presetBox, modeBox, stereoBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAtt, stereoAtt;
     struct Knob
     {
         juce::Slider s { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
@@ -23,7 +23,7 @@ private:
     void setupKnob (Knob&, const juce::String& id, const juce::String& title, const juce::String& suffix, int decimals);
 
     MagVibeProcessor& proc;
-    Knob boost, speed, depth, lag, squash, drive, mix, level;
+    Knob boost, speed, depth, lag, squash, drive, mix, detune, width, level;
     float led = 0.0f;
     juce::Rectangle<float> ledRect;
 };

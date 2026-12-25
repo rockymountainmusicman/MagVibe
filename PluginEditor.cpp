@@ -9,6 +9,8 @@ MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), 
     setupKnob (squash,"squash","OSC SHAPE"," %",  0);
     setupKnob (drive, "drive", "DRIVE",    " dB", 1);
     setupKnob (mix,   "mix",   "DRY / WET", " %", 0);
+    setupKnob (detune,"detune","MICRO PITCH"," ct", 1);
+    setupKnob (width, "width", "WIDTH",    " %",  0);
     setupKnob (level, "level", "LEVEL",    " dB", 1);
     for (int i = 0; i < proc.getNumPresets(); ++i)
         presetBox.addItem (proc.getPresetName (i), i + 1);
@@ -19,15 +21,21 @@ MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), 
     presetBox.setColour (juce::ComboBox::arrowColourId, juce::Colours::lightgrey);
     modeBox.addItemList ({ "Tremolo", "Vibrato", "Full Pedal" }, 1);
     for (auto id : { juce::ComboBox::backgroundColourId, juce::ComboBox::textColourId, juce::ComboBox::outlineColourId, juce::ComboBox::arrowColourId })
+    {
         modeBox.setColour (id, presetBox.findColour (id));
+        stereoBox.setColour (id, presetBox.findColour (id));
+    }
+    stereoBox.addItemList ({ "Mono", "Stereo" }, 1);
     addAndMakeVisible (modeBox);
+    addAndMakeVisible (stereoBox);
     modeAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "mode", modeBox);
+    stereoAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "stereo", stereoBox);
     presetBox.onChange = [this] { proc.applyPreset (presetBox.getSelectedId() - 1); };
     addAndMakeVisible (presetBox);
 
     setResizable (true, true);
-    setResizeLimits (700, 260, 1600, 600);
-    setSize (900, 300);
+    setResizeLimits (900, 260, 1800, 600);
+    setSize (1100, 300);
     startTimerHz (30);
 }
 MagVibeEditor::~MagVibeEditor() { stopTimer(); }
@@ -78,11 +86,12 @@ void MagVibeEditor::resized()
 {
     presetBox.setBounds (getWidth() - 270, 16, 200, 28);
     modeBox.setBounds (getWidth() - 400, 16, 120, 28);
+    stereoBox.setBounds (getWidth() - 510, 16, 100, 28);
     auto r = getLocalBounds().reduced (14);
     ledRect = juce::Rectangle<float> ((float) getWidth() - 46.f, 22.f, 18.f, 18.f);
     r.removeFromTop (60);
-    const int w = r.getWidth() / 8;
-    for (auto* k : { &boost, &speed, &depth, &lag, &squash, &drive, &mix, &level })
+    const int w = r.getWidth() / 10;
+    for (auto* k : { &boost, &speed, &depth, &lag, &squash, &drive, &mix, &detune, &width, &level })
     {
         auto cell = r.removeFromLeft (w).reduced (6, 0);
         k->l.setBounds (cell.removeFromTop (20));
@@ -94,6 +103,8 @@ void MagVibeEditor::timerCallback()
 {
     led = proc.ledDisplay.load();
     const bool pedal = modeBox.getSelectedId() == 3;      // Boost belongs to the full pedal
-    boost.s.setEnabled (pedal); boost.s.setAlpha (pedal ? 1.0f : 0.35f); boost.l.setAlpha (pedal ? 1.0f : 0.35f);
+    const bool stereo = stereoBox.getSelectedId() == 2;   // Micro Pitch and Width belong to the stereo output
+    const auto show = [] (Knob& k, bool on) { k.s.setEnabled (on); k.s.setAlpha (on ? 1.0f : 0.35f); k.l.setAlpha (on ? 1.0f : 0.35f); };
+    show (boost, pedal); show (detune, stereo); show (width, stereo);
     repaint (ledRect.expanded (20.f).toNearestInt());
 }
