@@ -4,7 +4,7 @@ MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), 
 {
     setupKnob (speed, "speed", "SPEED",    " Hz", 2);
     setupKnob (depth, "depth", "DEPTH",    " %",  0);
-    setupKnob (lag,   "lag",   "LDR LAG",  " %",  0);
+    setupKnob (lag,   "lag",   "BULB LAG",  " %",  0);
     setupKnob (squash,"squash","OSC SHAPE"," %",  0);
     setupKnob (drive, "drive", "DRIVE",    " dB", 1);
     setupKnob (mix,   "mix",   "DRY / WET", " %", 0);
@@ -16,6 +16,11 @@ MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), 
     presetBox.setColour (juce::ComboBox::textColourId, juce::Colours::white);
     presetBox.setColour (juce::ComboBox::outlineColourId, juce::Colour (0x55ffffff));
     presetBox.setColour (juce::ComboBox::arrowColourId, juce::Colours::lightgrey);
+    modeBox.addItemList ({ "Tremolo", "Vibrato" }, 1);
+    for (auto id : { juce::ComboBox::backgroundColourId, juce::ComboBox::textColourId, juce::ComboBox::outlineColourId, juce::ComboBox::arrowColourId })
+        modeBox.setColour (id, presetBox.findColour (id));
+    addAndMakeVisible (modeBox);
+    modeAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "mode", modeBox);
     presetBox.onChange = [this] { proc.applyPreset (presetBox.getSelectedId() - 1); };
     addAndMakeVisible (presetBox);
 
@@ -71,6 +76,7 @@ void MagVibeEditor::paint (juce::Graphics& g)
 void MagVibeEditor::resized()
 {
     presetBox.setBounds (getWidth() - 270, 16, 200, 28);
+    modeBox.setBounds (getWidth() - 400, 16, 120, 28);
     auto r = getLocalBounds().reduced (14);
     ledRect = juce::Rectangle<float> ((float) getWidth() - 46.f, 22.f, 18.f, 18.f);
     r.removeFromTop (60);

@@ -31,6 +31,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MagVibeProcessor::createLayo
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 100.0f, AudioParameterFloatAttributes().withLabel ("%")));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "level", 1 }, "Level",
         NormalisableRange<float> (-18.0f, 18.0f, 0.1f), 6.0f, AudioParameterFloatAttributes().withLabel ("dB")));
+    // last, so the parameters before it keep their order for host automation
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", StringArray { "Tremolo", "Vibrato" }, 0));
     return { p.begin(), p.end() };
 }
 
@@ -47,6 +49,7 @@ MagVibeProcessor::MagVibeProcessor()
     pDrive  = apvts.getRawParameterValue ("drive");
     pMix    = apvts.getRawParameterValue ("mix");
     pLevel  = apvts.getRawParameterValue ("level");
+    pMode   = apvts.getRawParameterValue ("mode");
 }
 
 bool MagVibeProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -61,6 +64,9 @@ void MagVibeProcessor::prepareToPlay (double sampleRate, int)
     sr = sampleRate;
     lfoPhase = 0.0; light = 0.0f;
     for (int c = 0; c < kMaxCh; ++c) vC2[c] = i2p[c] = vC3[c] = i3p[c] = 0.0;
+    bulb.reset();
+    for (auto& v : vibe) v.reset();
+    for (int m = 0; m < numModes; ++m) { weight[m].reset (sr, 0.03); weight[m].setCurrentAndTargetValue (m == modeNow() ? 1.0f : 0.0f); }
     mixSm.reset (sr, 0.03);   mixSm.setCurrentAndTargetValue (*pMix * 0.01f);
     levelSm.reset (sr, 0.03); levelSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain ((float) *pLevel));
     driveSm.reset (sr, 0.03); driveSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain ((float) *pDrive));
@@ -77,6 +83,8 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         for (int i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i) buffer.clear (i, 0, n);
     if (nch == 0 || n == 0) return;
 
+    for (int m = 0; m < numModes; ++m)
+        weight[m].setTargetValue (m == modeNow() ? 1.0f : 0.0f);
     mixSm.setTargetValue (pMix->load() * 0.01f);
     levelSm.setTargetValue (juce::Decibels::decibelsToGain (pLevel->load()));
     driveSm.setTargetValue (juce::Decibels::decibelsToGain (pDrive->load()));
@@ -96,6 +104,8 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const double b2 = T / (2.0 * kC2), b3 = T / (2.0 * kC3);
     const double Gs = 1.0 / (kRsource + b2), G3 = 1.0 / b3, G6 = 1.0 / kR6;
     const double Kc = G3 * G6 / (G6 + G3);
+    bulb.prepare (sr, lag);
+    const double vibLoad = b2 * G6;
 
     float* data[kMaxCh] = { buffer.getWritePointer (0), nch > 1 ? buffer.getWritePointer (1) : nullptr };
 
@@ -111,6 +121,8 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const double GL = kGdark + kLdrGain * std::pow (juce::jmax (1.0e-6, (double) light), 0.8);
 
         const double denom = Gs + GL + Kc;
+        const float wTrem = weight[tremolo].getNextValue(), wVib = weight[vibrato].getNextValue();
+        const double gT = b2 * magvibe::ldrConductance (bulb.process (2.0 * u - 1.0, depth));
         const float mix = mixSm.getNextValue(), level = levelSm.getNextValue(), drive = driveSm.getNextValue();
 
         for (int c = 0; c < nch; ++c)
@@ -132,10 +144,16 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             vC3[c] = a3 + b3 * i3; i3p[c] = i3;
 
             const float wet = (float) (-Vo / kVolts) / drive;        // undo the stage inversion; drive only affects the clipping
-            data[c][i] = (dry * (1.0f - mix) + wet * mix) * level;
+            const float trem = (dry * (1.0f - mix) + wet * mix) * level;
+
+            // Vibrato: the same signal through the LDR phase shifter. The tremolo network loses about 6 dB, which the default
+            // Level makes up; the phase shifter loses nothing, so it is halved to come out at the same loudness.
+            const float bent = (float) (-vibe[c].process (col, gT, vibLoad) / kVolts) / drive;
+            const float vibOut = (dry * (1.0f - mix) + bent * mix) * 0.5f * level;
+            data[c][i] = wTrem >= 1.0f ? trem : trem * wTrem + vibOut * wVib;
         }
     }
-    ledDisplay.store ((float) juce::jlimit (0.0, 1.0, (double) light / 3.9));
+    ledDisplay.store (modeNow() != tremolo ? (float) bulb.value() : (float) juce::jlimit (0.0, 1.0, (double) light / 3.9));
 }
 
 namespace
@@ -146,12 +164,14 @@ namespace
     {
         static const std::vector<Preset> t {
         { "Default", {  } },
-        { "Slow Vibrato", { { "speed", 3.0f }, { "depth", 60.0f }, { "lag", 70.0f }, { "squash", 10.0f }, { "drive", 0.0f } } },
-        { "Smooth Tremolo", { { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f } } },
-        { "Fast Chop", { { "speed", 10.0f }, { "depth", 90.0f }, { "lag", 15.0f }, { "squash", 80.0f } } },
-        { "Squarewave Stutter", { { "speed", 7.0f }, { "depth", 100.0f }, { "lag", 5.0f }, { "squash", 100.0f }, { "drive", 6.0f } } },
-        { "Dirty Throb", { { "speed", 4.0f }, { "depth", 85.0f }, { "lag", 40.0f }, { "squash", 40.0f }, { "drive", 12.0f } } },
-        { "Subtle Shimmer", { { "speed", 6.0f }, { "depth", 30.0f }, { "lag", 80.0f }, { "squash", 0.0f }, { "mix", 70.0f } } }
+        { "Slow Vibrato", { { "mode", 1.0f }, { "speed", 3.0f }, { "depth", 60.0f }, { "lag", 70.0f }, { "squash", 10.0f }, { "drive", 0.0f } } },
+        { "Smooth Tremolo", { { "mode", 0.0f }, { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f } } },
+        { "Fast Chop", { { "mode", 0.0f }, { "speed", 10.0f }, { "depth", 90.0f }, { "lag", 15.0f }, { "squash", 80.0f } } },
+        { "Squarewave Stutter", { { "mode", 0.0f }, { "speed", 7.0f }, { "depth", 100.0f }, { "lag", 5.0f }, { "squash", 100.0f }, { "drive", 6.0f } } },
+        { "Dirty Throb", { { "mode", 0.0f }, { "speed", 4.0f }, { "depth", 85.0f }, { "lag", 40.0f }, { "squash", 40.0f }, { "drive", 12.0f } } },
+        { "Subtle Shimmer", { { "mode", 0.0f }, { "speed", 6.0f }, { "depth", 30.0f }, { "lag", 80.0f }, { "squash", 0.0f }, { "mix", 70.0f } } },
+        { "Warm Wobble", { { "mode", 1.0f }, { "speed", 5.0f }, { "depth", 100.0f }, { "lag", 30.0f }, { "squash", 10.0f } } },
+        { "Swirl", { { "mode", 1.0f }, { "speed", 1.2f }, { "depth", 100.0f }, { "lag", 60.0f }, { "squash", 0.0f }, { "mix", 50.0f } } }
         };
         return t;
     }
@@ -191,7 +211,14 @@ void MagVibeProcessor::getStateInformation (juce::MemoryBlock& dest)
 void MagVibeProcessor::setStateInformation (const void* data, int size)
 {
     if (auto xml = getXmlFromBinary (data, size))
-        if (xml->hasTagName (apvts.state.getType())) apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            // settings saved before Vibrato mode existed keep the sound they were made with
+            const bool hasMode = xml->getChildByAttribute ("id", "mode") != nullptr;
+            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            if (! hasMode)
+                if (auto* p = apvts.getParameter ("mode")) p->setValueNotifyingHost (0.0f);
+        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new MagVibeProcessor(); }

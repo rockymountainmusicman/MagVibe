@@ -1,11 +1,13 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "VibeStage.h"
 
 // MagVibe: circuit model of an optical vibrato/tremolo pedal.
 //   Q2 phase-shift oscillator  ->  LED (current set by the Depth pot)  ->  LDR (slow, vactrol-like lag)
 //   Audio: Q1 gain stage (gain ~1, soft-clips) -> R_source + C2 (0.1uF) -> LDR to ground || [C3 (0.22uF) -> R6 (1.5M)]
 // The LDR sits in a voltage divider with C2, so it changes both the level and the low-end content of the signal.
 // The two capacitors are solved exactly every sample (trapezoidal rule) while the LDR changes.
+// That is the Tremolo mode. In Vibrato mode the LDR and C2 form a phase shifter instead, which bends the pitch (VibeStage.h).
 class MagVibeProcessor : public juce::AudioProcessor
 {
 public:
@@ -50,13 +52,18 @@ private:
     static constexpr int kMaxCh = 2;
 
     std::atomic<float> *pSpeed = nullptr, *pDepth = nullptr, *pLag = nullptr, *pSquash = nullptr,
-                       *pDrive = nullptr, *pMix = nullptr, *pLevel = nullptr;
+                       *pDrive = nullptr, *pMix = nullptr, *pLevel = nullptr, *pMode = nullptr;
 
     double sr = 44100.0;
     double lfoPhase = 0.0;
     float light = 0.0f;                         // LDR illumination state (mA-equivalent, lagged)
     double vC2[kMaxCh] {}, i2p[kMaxCh] {}, vC3[kMaxCh] {}, i3p[kMaxCh] {};
-    juce::SmoothedValue<float> mixSm, levelSm, driveSm;
+    // Vibrato mode
+    magvibe::BulbLag bulb;
+    magvibe::PhaseStage vibe[kMaxCh];
+    enum Mode { tremolo, vibrato, numModes };
+    int modeNow() const { return juce::jlimit (0, (int) numModes - 1, juce::roundToInt (pMode->load())); }
+    juce::SmoothedValue<float> mixSm, levelSm, driveSm, weight[numModes];    // weight: crossfades between the modes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MagVibeProcessor)
 };

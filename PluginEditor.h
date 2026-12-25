@@ -12,7 +12,8 @@ public:
 private:
     void timerCallback() override;
 
-    juce::ComboBox presetBox;
+    juce::ComboBox presetBox, modeBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAtt;
     struct Knob
     {
         juce::Slider s { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
