@@ -23,7 +23,7 @@ private:
     void setupKnob (Knob&, const juce::String& id, const juce::String& title, const juce::String& suffix, int decimals);
 
     MagVibeProcessor& proc;
-    Knob speed, depth, lag, squash, drive, mix, level;
+    Knob boost, speed, depth, lag, squash, drive, mix, level;
     float led = 0.0f;
     juce::Rectangle<float> ledRect;
 };

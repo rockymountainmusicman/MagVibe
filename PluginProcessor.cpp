@@ -32,7 +32,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout MagVibeProcessor::createLayo
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "level", 1 }, "Level",
         NormalisableRange<float> (-18.0f, 18.0f, 0.1f), 6.0f, AudioParameterFloatAttributes().withLabel ("dB")));
     // last, so the parameters before it keep their order for host automation
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", StringArray { "Tremolo", "Vibrato" }, 0));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", StringArray { "Tremolo", "Vibrato", "Full Pedal" }, 0));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "boost", 1 }, "Boost",
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 20.0f, AudioParameterFloatAttributes().withLabel ("%")));
     return { p.begin(), p.end() };
 }
 
@@ -50,6 +52,7 @@ MagVibeProcessor::MagVibeProcessor()
     pMix    = apvts.getRawParameterValue ("mix");
     pLevel  = apvts.getRawParameterValue ("level");
     pMode   = apvts.getRawParameterValue ("mode");
+    pBoost  = apvts.getRawParameterValue ("boost");
 }
 
 bool MagVibeProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -67,9 +70,46 @@ void MagVibeProcessor::prepareToPlay (double sampleRate, int)
     bulb.reset();
     for (auto& v : vibe) v.reset();
     for (int m = 0; m < numModes; ++m) { weight[m].reset (sr, 0.03); weight[m].setCurrentAndTargetValue (m == modeNow() ? 1.0f : 0.0f); }
+    resetPedal();
     mixSm.reset (sr, 0.03);   mixSm.setCurrentAndTargetValue (*pMix * 0.01f);
     levelSm.reset (sr, 0.03); levelSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain ((float) *pLevel));
     driveSm.reset (sr, 0.03); driveSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain ((float) *pDrive));
+}
+
+void MagVibeProcessor::resetPedal()
+{
+    striker::Params bp; bp.boost = pBoost->load() * 0.01; bp.match = false;
+    fetzerIdle = magvibe::fetzer::drain (0.0);
+    for (int c = 0; c < kMaxCh; ++c)
+    {
+        booster[c].restart(); booster[c].prepare (sr, bp); booster[c].setLevel (bp);
+        splitter[c].reset(); pedalVibe[c].reset();
+        fetzer[c].reset (magvibe::fetzer::drain); fetzerComp[c].reset (fetzerIdle);
+        for (auto& d : pedalDry[c]) d.reset();
+        dcX[c] = dcY[c] = 0.0;
+    }
+    solvePedalGain (pBoost->load());
+    pedalGainNow = pedalGain;
+}
+
+// The gain that brings a picked note (0.2 V) back to its own loudness after the booster, splitter and JFET, so Boost changes the
+// tone and not the volume.
+void MagVibeProcessor::solvePedalGain (float boost)
+{
+    if (juce::approximatelyEqual (boost, solvedBoost)) return;
+    solvedBoost = boost;
+    const double Rs = striker::knobOhms (boost * 0.01), vg = striker::bias (Rs).vg, idle = striker::drain (vg, Rs);
+    const ufx::adaa::AsymSoftLimit limit { 2.7, 6.0 };
+    constexpr int n = 48;
+    double v[n], mean = 0.0, power = 0.0;
+    for (int i = 0; i < n; ++i)
+    {
+        const double x = 0.2 * std::sin (juce::MathConstants<double>::twoPi * (i + 0.5) / n);
+        v[i] = magvibe::fetzer::drain (limit.f (striker::drain (vg + x, Rs) - idle));
+        mean += v[i] / n;
+    }
+    for (double y : v) power += (y - mean) * (y - mean) / n;
+    pedalGain = 0.2 * std::sqrt (0.5) / std::sqrt (power);
 }
 
 void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -84,7 +124,10 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     if (nch == 0 || n == 0) return;
 
     for (int m = 0; m < numModes; ++m)
+    {
+        if (m == fullPedal && m == modeNow() && weight[m].getTargetValue() < 0.5f && ! weight[m].isSmoothing()) resetPedal();
         weight[m].setTargetValue (m == modeNow() ? 1.0f : 0.0f);
+    }
     mixSm.setTargetValue (pMix->load() * 0.01f);
     levelSm.setTargetValue (juce::Decibels::decibelsToGain (pLevel->load()));
     driveSm.setTargetValue (juce::Decibels::decibelsToGain (pDrive->load()));
@@ -105,7 +148,12 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const double Gs = 1.0 / (kRsource + b2), G3 = 1.0 / b3, G6 = 1.0 / kR6;
     const double Kc = G3 * G6 / (G6 + G3);
     bulb.prepare (sr, lag);
-    const double vibLoad = b2 * G6;
+    const double vibLoad = b2 * G6, pedalLoad = b2 * (G6 + 1.0 / magvibe::fetzer::gateOhms);
+    solvePedalGain (pBoost->load());
+    striker::Params boostParams; boostParams.boost = pBoost->load() * 0.01; boostParams.match = false;
+    for (auto& b : booster) b.setLevel (boostParams);
+    double swing = 0.0;
+    const double pedalGlide = 1.0 - std::exp (-1.0 / (0.02 * sr)), dcPole = std::exp (-juce::MathConstants<double>::twoPi * 5.0 / sr);
 
     float* data[kMaxCh] = { buffer.getWritePointer (0), nch > 1 ? buffer.getWritePointer (1) : nullptr };
 
@@ -121,7 +169,8 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const double GL = kGdark + kLdrGain * std::pow (juce::jmax (1.0e-6, (double) light), 0.8);
 
         const double denom = Gs + GL + Kc;
-        const float wTrem = weight[tremolo].getNextValue(), wVib = weight[vibrato].getNextValue();
+        const float wTrem = weight[tremolo].getNextValue(), wVib = weight[vibrato].getNextValue(), wPedal = weight[fullPedal].getNextValue();
+        pedalGainNow += (pedalGain - pedalGainNow) * pedalGlide;
         const double gT = b2 * magvibe::ldrConductance (bulb.process (2.0 * u - 1.0, depth));
         const float mix = mixSm.getNextValue(), level = levelSm.getNextValue(), drive = driveSm.getNextValue();
 
@@ -150,7 +199,19 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             // Level makes up; the phase shifter loses nothing, so it is halved to come out at the same loudness.
             const float bent = (float) (-vibe[c].process (col, gT, vibLoad) / kVolts) / drive;
             const float vibOut = (dry * (1.0f - mix) + bent * mix) * 0.5f * level;
-            data[c][i] = wTrem >= 1.0f ? trem : trem * wTrem + vibOut * wVib;
+            float pedalOut = 0.0f;
+            if (wPedal > 0.0f)
+            {
+                // Nearly clean at low Boost, dirtier as it rises: booster, phase splitter, LDR and C2, then the JFET. The booster and
+                // the JFET both turn the signal over, so the splitter sees it upside down (booster[] itself keeps it upright).
+                const double boosted = booster[c].process (juce::jlimit (-16.0, 16.0, (double) dry * drive * kVolts), boostParams, swing);
+                const double gate = pedalVibe[c].process (splitter[c].process (-boosted), gT, pedalLoad);
+                const double drain = fetzerComp[c].process (fetzer[c].process (gate, magvibe::fetzer::drain)) - fetzerIdle;
+                dcY[c] = dcPole * (dcY[c] + drain - dcX[c]);  dcX[c] = drain;       // the output capacitor
+                const float d = (float) pedalDry[c][2].process (pedalDry[c][1].process (pedalDry[c][0].process (dry)));
+                pedalOut = (d * (1.0f - mix) + (float) (dcY[c] * pedalGainNow) / drive * mix) * 0.5f * level;
+            }
+            data[c][i] = wTrem >= 1.0f ? trem : trem * wTrem + vibOut * wVib + pedalOut * wPedal;
         }
     }
     ledDisplay.store (modeNow() != tremolo ? (float) bulb.value() : (float) juce::jlimit (0.0, 1.0, (double) light / 3.9));
@@ -170,6 +231,8 @@ namespace
         { "Squarewave Stutter", { { "mode", 0.0f }, { "speed", 7.0f }, { "depth", 100.0f }, { "lag", 5.0f }, { "squash", 100.0f }, { "drive", 6.0f } } },
         { "Dirty Throb", { { "mode", 0.0f }, { "speed", 4.0f }, { "depth", 85.0f }, { "lag", 40.0f }, { "squash", 40.0f }, { "drive", 12.0f } } },
         { "Subtle Shimmer", { { "mode", 0.0f }, { "speed", 6.0f }, { "depth", 30.0f }, { "lag", 80.0f }, { "squash", 0.0f }, { "mix", 70.0f } } },
+        { "Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 20.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f } } },
+        { "Pushed Pedal", { { "mode", 2.0f }, { "boost", 50.0f }, { "speed", 4.5f }, { "depth", 90.0f }, { "lag", 40.0f } } },
         { "Warm Wobble", { { "mode", 1.0f }, { "speed", 5.0f }, { "depth", 100.0f }, { "lag", 30.0f }, { "squash", 10.0f } } },
         { "Swirl", { { "mode", 1.0f }, { "speed", 1.2f }, { "depth", 100.0f }, { "lag", 60.0f }, { "squash", 0.0f }, { "mix", 50.0f } } }
         };

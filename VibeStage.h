@@ -59,4 +59,26 @@ public:
 private:
     double state = 0.0;
 };
+
+// The Fetzer Valve: a common-source JFET whose source resistor is sized (Rs = 0.83 Vp / Idss) to bend it from its own square law
+// to the 3/2-power law of a triode. Average J201, 9 V supply, parts from the published design notes: gain about 4.8 (13.6 dB).
+namespace fetzer
+{
+    constexpr double Vcc = 9.0, Vp = 0.83, Idss = 0.64e-3, Rs = 1076.0, Rd = 10.3e3, gateOhms = 1.0e6;
+
+    // drain voltage for a gate voltage, exact in cut-off, saturation and the triode region
+    inline double drain (double vg)
+    {
+        const double K = 2.0 * Idss / (Vp * Vp), u = vg + Vp;
+        if (u <= 0.0) return Vcc;
+        const double Rt = Rd + Rs, ov = 2.0 * u / (1.0 + std::sqrt (1.0 + 2.0 * K * Rs * u));
+        double I = 0.5 * K * ov * ov;
+        if (Vcc - I * Rt < ov)
+        {
+            const double A = K * (0.5 * Rt * Rt - Rs * Rt), B = K * (u * Rt + Vcc * Rs - Vcc * Rt) + 1.0, C = K * (0.5 * Vcc * Vcc - Vcc * u);
+            I = (-B + std::sqrt (std::max (0.0, B * B - 4.0 * A * C))) / (2.0 * A);
+        }
+        return Vcc - I * Rd;
+    }
+}
 }

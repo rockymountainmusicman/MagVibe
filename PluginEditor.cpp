@@ -2,6 +2,7 @@
 
 MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), proc (p)
 {
+    setupKnob (boost, "boost", "BOOST",    " %",  0);
     setupKnob (speed, "speed", "SPEED",    " Hz", 2);
     setupKnob (depth, "depth", "DEPTH",    " %",  0);
     setupKnob (lag,   "lag",   "BULB LAG",  " %",  0);
@@ -16,7 +17,7 @@ MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), 
     presetBox.setColour (juce::ComboBox::textColourId, juce::Colours::white);
     presetBox.setColour (juce::ComboBox::outlineColourId, juce::Colour (0x55ffffff));
     presetBox.setColour (juce::ComboBox::arrowColourId, juce::Colours::lightgrey);
-    modeBox.addItemList ({ "Tremolo", "Vibrato" }, 1);
+    modeBox.addItemList ({ "Tremolo", "Vibrato", "Full Pedal" }, 1);
     for (auto id : { juce::ComboBox::backgroundColourId, juce::ComboBox::textColourId, juce::ComboBox::outlineColourId, juce::ComboBox::arrowColourId })
         modeBox.setColour (id, presetBox.findColour (id));
     addAndMakeVisible (modeBox);
@@ -80,8 +81,8 @@ void MagVibeEditor::resized()
     auto r = getLocalBounds().reduced (14);
     ledRect = juce::Rectangle<float> ((float) getWidth() - 46.f, 22.f, 18.f, 18.f);
     r.removeFromTop (60);
-    const int w = r.getWidth() / 7;
-    for (auto* k : { &speed, &depth, &lag, &squash, &drive, &mix, &level })
+    const int w = r.getWidth() / 8;
+    for (auto* k : { &boost, &speed, &depth, &lag, &squash, &drive, &mix, &level })
     {
         auto cell = r.removeFromLeft (w).reduced (6, 0);
         k->l.setBounds (cell.removeFromTop (20));
@@ -92,5 +93,7 @@ void MagVibeEditor::resized()
 void MagVibeEditor::timerCallback()
 {
     led = proc.ledDisplay.load();
+    const bool pedal = modeBox.getSelectedId() == 3;      // Boost belongs to the full pedal
+    boost.s.setEnabled (pedal); boost.s.setAlpha (pedal ? 1.0f : 0.35f); boost.l.setAlpha (pedal ? 1.0f : 0.35f);
     repaint (ledRect.expanded (20.f).toNearestInt());
 }

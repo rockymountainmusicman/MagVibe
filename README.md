@@ -3,8 +3,10 @@ Circuit model of an optical vibrato and tremolo pedal, VST3 + Standalone (Window
 An LED-driven photoresistor lights up quickly and fades slowly. The Mode menu chooses what it does to the signal:
 - **Tremolo**: the photoresistor sits in a voltage divider with C2 (solved per sample), so it modulates level and low end.
 - **Vibrato**: the photoresistor and C2 form a phase shifter, so it bends the pitch and leaves the level steady.
+- **Full Pedal**: a whole hand-built pedal. A MOSFET booster (the Boost knob) feeds the vibrato, and a JFET stage follows it.
+  Turning Boost up changes the tone, not the volume.
 
-Controls: Mode, Speed, Depth, Bulb Lag, Osc Shape, Drive (Q1 clipping), Dry/Wet, Level. Settings saved before 1.1 open in Tremolo.
+Controls: Mode, Boost (Full Pedal only), Speed, Depth, Bulb Lag, Osc Shape, Drive (Q1 clipping), Dry/Wet, Level. Settings saved before 1.1 open in Tremolo.
 Licence note: JUCE is AGPLv3/commercial - see juce.com/juce-8-licence.
 
 ## Presets and window
