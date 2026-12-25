@@ -42,6 +42,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout MagVibeProcessor::createLayo
         NormalisableRange<float> (0.0f, 50.0f, 0.1f), 9.0f, AudioParameterFloatAttributes().withLabel ("cents")));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "time", 1 }, "Time",
         NormalisableRange<float> (0.0f, 40.0f, 0.1f), 6.0f, AudioParameterFloatAttributes().withLabel ("ms")));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "wheel", 1 }, "Hidden Wheel",
+        NormalisableRange<float> (0.0f, 50.0f, 1.0f), 0.0f, AudioParameterFloatAttributes()
+            .withStringFromValueFunction ([] (float v, int) { return v < 0.5f ? String ("Off") : String (roundToInt (v)) + " %"; })
+            .withValueFromStringFunction ([] (const String& t) { return t.getFloatValue(); })));
     return { p.begin(), p.end() };
 }
 
@@ -64,6 +68,7 @@ MagVibeProcessor::MagVibeProcessor()
     pWidth  = apvts.getRawParameterValue ("width");
     pDetune = apvts.getRawParameterValue ("detune");
     pTime   = apvts.getRawParameterValue ("time");
+    pWheel  = apvts.getRawParameterValue ("wheel");
 }
 
 bool MagVibeProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -83,6 +88,7 @@ void MagVibeProcessor::prepareToPlay (double sampleRate, int)
     for (int m = 0; m < numModes; ++m) { weight[m].reset (sr, 0.03); weight[m].setCurrentAndTargetValue (m == modeNow() ? 1.0f : 0.0f); }
     resetPedal();
     spread.prepare (sr);
+    wheel.prepare (sr);
     mixSm.reset (sr, 0.03);   mixSm.setCurrentAndTargetValue (*pMix * 0.01f);
     levelSm.reset (sr, 0.03); levelSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain ((float) *pLevel));
     driveSm.reset (sr, 0.03); driveSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain ((float) *pDrive));
@@ -145,7 +151,8 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     driveSm.setTargetValue (juce::Decibels::decibelsToGain (pDrive->load()));
 
     const double T = 1.0 / sr;
-    const double inc = (double) pSpeed->load() * T;
+    const float wheelAmount = pWheel->load() * 0.01f * juce::jmin (1.0f, pMix->load() * 0.02f);     // nothing left at Dry/Wet 0
+    const double inc = (double) pSpeed->load() * wheel.drift (wheelAmount) * T;
     const float lag = pLag->load() * 0.01f;
     const float atk = 1.0f - std::exp (-1.0f / (float) (sr * (0.005 + 0.015 * lag)));    // LDR lights up quickly...
     const float rel = 1.0f - std::exp (-1.0f / (float) (sr * (0.020 + 0.120 * lag)));    // ...and relaxes slowly
@@ -228,6 +235,7 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
         if (nch == 2) spread.process (data[0][i], data[1][i]);
     }
+    wheel.process (data[0], nch == 2 ? data[1] : data[0], n, wheelAmount, 2.5f);
     ledDisplay.store (modeNow() != tremolo ? (float) bulb.value() : (float) juce::jlimit (0.0, 1.0, (double) light / 3.9));
 }
 
@@ -251,7 +259,8 @@ namespace
         { "Swirl", { { "mode", 1.0f }, { "speed", 1.2f }, { "depth", 100.0f }, { "lag", 60.0f }, { "squash", 0.0f }, { "mix", 50.0f } } },
         { "Wide Vibrato", { { "mode", 1.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f }, { "stereo", 1.0f } } },
         { "Wide Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 20.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f }, { "stereo", 1.0f } } },
-        { "Wide Tremolo", { { "mode", 0.0f }, { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f }, { "stereo", 1.0f }, { "width", 80.0f } } }
+        { "Wide Tremolo", { { "mode", 0.0f }, { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f }, { "stereo", 1.0f }, { "width", 80.0f } } },
+        { "Vibrato on the Wheel", { { "mode", 1.0f }, { "speed", 3.2f }, { "depth", 70.0f }, { "lag", 60.0f }, { "squash", 10.0f }, { "wheel", 20.0f } } }
         };
         return t;
     }
@@ -293,14 +302,17 @@ void MagVibeProcessor::setStateInformation (const void* data, int size)
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
         {
-            // settings saved before Vibrato mode or stereo existed keep the sound they were made with
+            // settings saved before Vibrato mode, stereo or Hidden Wheel existed keep the sound they were made with
             const bool hasMode = xml->getChildByAttribute ("id", "mode") != nullptr;
             const bool hasStereo = xml->getChildByAttribute ("id", "stereo") != nullptr;
+            const bool hasWheel = xml->getChildByAttribute ("id", "wheel") != nullptr;
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
             if (! hasMode)
                 if (auto* p = apvts.getParameter ("mode")) p->setValueNotifyingHost (0.0f);
             if (! hasStereo)
                 if (auto* p = apvts.getParameter ("stereo")) p->setValueNotifyingHost (0.0f);
+            if (! hasWheel)
+                if (auto* p = apvts.getParameter ("wheel")) p->setValueNotifyingHost (0.0f);
         }
 }
 

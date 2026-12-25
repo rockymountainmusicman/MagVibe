@@ -4,6 +4,7 @@
 #include "StereoSpread.h"
 #include "StrikerDsp.h"
 #include "VibeStage.h"
+#include "WheelMotion.h"
 
 // MagVibe: circuit model of an optical vibrato/tremolo pedal.
 //   Q2 phase-shift oscillator  ->  LED (current set by the Depth pot)  ->  LDR (slow, vactrol-like lag)
@@ -13,6 +14,7 @@
 // That is the Tremolo mode. In Vibrato mode the LDR and C2 form a phase shifter instead, which bends the pitch (VibeStage.h).
 // Full Pedal mode is a whole hand-built pedal: MOSFET booster (StrikerDsp.h) -> that vibrato -> Fetzer Valve JFET stage.
 // Stereo output puts micro-pitched copies of any mode to the left and right (StereoSpread.h).
+// Hidden Wheel moves the finished sound very slightly and lets Speed drift (WheelMotion.h). Off by default.
 class MagVibeProcessor : public juce::AudioProcessor
 {
 public:
@@ -58,13 +60,14 @@ private:
 
     std::atomic<float> *pSpeed = nullptr, *pDepth = nullptr, *pLag = nullptr, *pSquash = nullptr,
                        *pDrive = nullptr, *pMix = nullptr, *pLevel = nullptr, *pMode = nullptr, *pBoost = nullptr,
-                       *pStereo = nullptr, *pWidth = nullptr, *pDetune = nullptr, *pTime = nullptr;
+                       *pStereo = nullptr, *pWidth = nullptr, *pDetune = nullptr, *pTime = nullptr, *pWheel = nullptr;
 
     double sr = 44100.0;
     double lfoPhase = 0.0;
     float light = 0.0f;                         // LDR illumination state (mA-equivalent, lagged)
     double vC2[kMaxCh] {}, i2p[kMaxCh] {}, vC3[kMaxCh] {}, i3p[kMaxCh] {};
     magvibe::StereoSpread spread;
+    WheelMotion wheel;
     // Vibrato mode
     magvibe::BulbLag bulb;
     magvibe::PhaseStage vibe[kMaxCh];

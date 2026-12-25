@@ -10,7 +10,11 @@ The Output menu chooses Mono or Stereo. **Mono** treats each channel the same, a
 the centre and adds a copy shifted up a few cents on the left and one shifted down on the right (TheMitch's micro pitch voices).
 Micro Pitch sets the shift, Time how late the copies are, and Width how loud the copies are. Stereo needs a stereo track, or a mono track with a stereo output.
 
-Controls: Mode, Output, Micro Pitch, Time and Width (Stereo only), Boost (Full Pedal only), Speed, Depth, Bulb Lag, Osc Shape, Drive (Q1 clipping), Dry/Wet, Level. Settings saved before 1.1 open in Tremolo.
+**Hidden Wheel** (Off to 50 %) moves the finished sound by amounts too small to notice as an effect: its distance, treble, level and a
+trace of room wander slowly and never repeat, as in SpaceWheel. Most of it is the same in both ears, so it survives in mono.
+Speed drifts a little too. It is off unless you turn it up, and settings saved before it existed open with it off.
+
+Controls: Mode, Output, Micro Pitch, Time and Width (Stereo only), Boost (Full Pedal only), Speed, Depth, Bulb Lag, Osc Shape, Drive (Q1 clipping), Dry/Wet, Hidden Wheel, Level. Settings saved before 1.1 open in Tremolo.
 Licence note: JUCE is AGPLv3/commercial - see juce.com/juce-8-licence.
 
 ## Presets and window

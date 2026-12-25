@@ -12,6 +12,7 @@ MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), 
     setupKnob (detune,"detune","MICRO PITCH"," ct", 1);
     setupKnob (time,  "time",  "TIME",     " ms", 1);
     setupKnob (width, "width", "WIDTH",    " %",  0);
+    setupKnob (wheel, "wheel", "HIDDEN WHEEL", "", 0);
     setupKnob (level, "level", "LEVEL",    " dB", 1);
     for (int i = 0; i < proc.getNumPresets(); ++i)
         presetBox.addItem (proc.getPresetName (i), i + 1);
@@ -35,8 +36,8 @@ MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), 
     addAndMakeVisible (presetBox);
 
     setResizable (true, true);
-    setResizeLimits (960, 260, 1900, 600);
-    setSize (1200, 300);
+    setResizeLimits (1080, 260, 2000, 600);
+    setSize (1300, 300);
     startTimerHz (30);
 }
 MagVibeEditor::~MagVibeEditor() { stopTimer(); }
@@ -91,8 +92,8 @@ void MagVibeEditor::resized()
     auto r = getLocalBounds().reduced (14);
     ledRect = juce::Rectangle<float> ((float) getWidth() - 46.f, 22.f, 18.f, 18.f);
     r.removeFromTop (60);
-    const int w = r.getWidth() / 11;
-    for (auto* k : { &boost, &speed, &depth, &lag, &squash, &drive, &mix, &detune, &time, &width, &level })
+    const int w = r.getWidth() / 12;
+    for (auto* k : { &boost, &speed, &depth, &lag, &squash, &drive, &mix, &detune, &time, &width, &wheel, &level })
     {
         auto cell = r.removeFromLeft (w).reduced (6, 0);
         k->l.setBounds (cell.removeFromTop (20));
