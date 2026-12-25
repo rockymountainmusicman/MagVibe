@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(MagVibe VERSION 1.3.0 LANGUAGES C CXX)
+project(MagVibe VERSION 1.3.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -46,6 +46,11 @@ target_compile_definitions(MagVibe PUBLIC
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_STRICT_REFCOUNTEDPOINTER=1)
+
+# ASIO drivers in the Windows standalone app. JUCE has shipped the ASIO headers since 8.0.11, so no SDK folder is needed here.
+if(WIN32)
+    target_compile_definitions(MagVibe PUBLIC JUCE_ASIO=1)
+endif()
 
 target_link_libraries(MagVibe PRIVATE
     juce::juce_audio_utils
