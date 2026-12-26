@@ -51,6 +51,7 @@ MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), 
     content.setInterceptsMouseClicks (false, true);
 
     setupKnob (boost, "boost", "Boost",    " %",  0);
+    setupKnob (cells, "cells", "Cells",    "",   0);
     setupKnob (speed, "speed", "Speed",    " Hz", 2);
     setupKnob (depth, "depth", "Depth",    " %",  0);
     setupKnob (lag,   "lag",   "Bulb Lag",  " %",  0);
@@ -204,12 +205,13 @@ void MagVibeEditor::resized()
     modeBox.setBounds (baseW - 368, 12, 128, 28);
     stereoBox.setBounds (baseW - 486, 12, 108, 28);
 
-    Knob* rows[2][6] { { &boost, &speed, &depth, &lag, &squash, &drive }, { &mix, &detune, &time, &width, &wheel, &level } };
+    std::vector<Knob*> rows[2] { { &boost, &cells, &speed, &depth, &lag, &squash, &drive }, { &mix, &detune, &time, &width, &wheel, &level } };
     auto area = cabinet.reduced (14, 0);
-    const int rowH = area.getHeight() / 2, cellW = area.getWidth() / 6;
+    const int rowH = area.getHeight() / 2;
     for (auto& row : rows)
     {
         auto line = area.removeFromTop (rowH).withTrimmedTop (18).withTrimmedBottom (12);
+        const int cellW = line.getWidth() / (int) row.size();
         for (auto* k : row)
         {
             auto cell = line.removeFromLeft (cellW);
@@ -224,7 +226,7 @@ void MagVibeEditor::timerCallback()
     const bool pedal = modeBox.getSelectedId() == 3;      // Boost belongs to the full pedal
     const bool stereo = stereoBox.getSelectedId() == 2;   // Micro Pitch, Time and Width belong to the stereo output
     const auto show = [] (Knob& k, bool on) { k.s.setEnabled (on); k.s.setAlpha (on ? 1.0f : 0.35f); k.l.setAlpha (on ? 1.0f : 0.35f); };
-    show (boost, pedal); show (detune, stereo); show (time, stereo); show (width, stereo);
+    show (boost, pedal); show (cells, pedal); show (detune, stereo); show (time, stereo); show (width, stereo);
 
     const float now = proc.ledDisplay.load();
     if (std::abs (now - led) < 0.004f) return;
