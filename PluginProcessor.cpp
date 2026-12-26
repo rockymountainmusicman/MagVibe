@@ -47,6 +47,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MagVibeProcessor::createLayo
         NormalisableRange<float> (0.0f, 50.0f, 1.0f), 0.0f, AudioParameterFloatAttributes()
             .withStringFromValueFunction ([] (float v, int) { return v < 0.5f ? String ("Off") : String (roundToInt (v)) + " %"; })
             .withValueFromStringFunction ([] (const String& t) { return t.getFloatValue(); })));
+    p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "cells", 1 }, "Cells", 1, magvibe::pedal::maxCells, 1));
     return { p.begin(), p.end() };
 }
 
@@ -70,6 +71,7 @@ MagVibeProcessor::MagVibeProcessor()
     pDetune = apvts.getRawParameterValue ("detune");
     pTime   = apvts.getRawParameterValue ("time");
     pWheel  = apvts.getRawParameterValue ("wheel");
+    pCells  = apvts.getRawParameterValue ("cells");
 }
 
 bool MagVibeProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -84,9 +86,10 @@ void MagVibeProcessor::prepareToPlay (double sampleRate, int)
     sr = sampleRate;
     lfoPhase = 0.0; light = 0.0f;
     for (int c = 0; c < kMaxCh; ++c) vC2[c] = i2p[c] = vC3[c] = i3p[c] = 0.0;
-    bulb.reset();
+    bulb.reset(); pedalBulb.reset();
     for (auto& v : vibe) v.reset();
     for (int m = 0; m < numModes; ++m) { weight[m].reset (sr, 0.03); weight[m].setCurrentAndTargetValue (m == modeNow() ? 1.0f : 0.0f); }
+    for (int k = 0; k < magvibe::pedal::maxCells; ++k) { cellMix[k].reset (sr, 0.05); cellMix[k].setCurrentAndTargetValue (k < pCells->load() ? 1.0f : 0.0f); }
     resetPedal();
     spread.prepare (sr);
     wheel.prepare (sr);
@@ -102,7 +105,7 @@ void MagVibeProcessor::resetPedal()
     for (int c = 0; c < kMaxCh; ++c)
     {
         booster[c].restart(); booster[c].prepare (sr, bp); booster[c].setLevel (bp);
-        splitter[c].reset(); pedalVibe[c].reset();
+        splitter[c].reset(); for (auto& v : pedalVibe[c]) v.reset();
         fetzer[c].reset (magvibe::fetzer::drain); fetzerComp[c].reset (fetzerIdle);
         for (auto& d : pedalDry[c]) d.reset();
         dcX[c] = dcY[c] = 0.0;
@@ -168,12 +171,13 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const double b2 = T / (2.0 * kC2), b3 = T / (2.0 * kC3);
     const double Gs = 1.0 / (kRsource + b2), G3 = 1.0 / b3, G6 = 1.0 / kR6;
     const double Kc = G3 * G6 / (G6 + G3);
-    bulb.prepare (sr, lag);
+    bulb.prepare (sr, lag); pedalBulb.prepare (sr, lag);
     const double vibLoad = b2 * G6, pedalLoad = b2 * (G6 + 1.0 / magvibe::fetzer::gateOhms);
     solvePedalGain (pBoost->load());
     striker::Params boostParams; boostParams.boost = pBoost->load() * 0.01; boostParams.match = false;
     for (auto& b : booster) b.setLevel (boostParams);
     double swing = 0.0;
+    for (int k = 1; k < magvibe::pedal::maxCells; ++k) cellMix[k].setTargetValue (k < pCells->load() ? 1.0f : 0.0f);
     spread.set (pStereo->load() > 0.5f ? pWidth->load() * 0.01 : 0.0, pDetune->load(), pTime->load());
     const double pedalGlide = 1.0 - std::exp (-1.0 / (0.02 * sr)), dcPole = std::exp (-juce::MathConstants<double>::twoPi * 5.0 / sr);
 
@@ -194,7 +198,11 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const float wTrem = weight[tremolo].getNextValue(), wVib = weight[vibrato].getNextValue(), wPedal = weight[fullPedal].getNextValue();
         pedalGainNow += (pedalGain - pedalGainNow) * pedalGlide;
         const double gT = b2 * magvibe::ldrConductance (bulb.process (2.0 * u - 1.0, depth));
+        const double gP = b2 * magvibe::pedal::ldrConductance (pedalBulb.follow (magvibe::pedal::ledLight (2.0 * u - 1.0, depth)));
         const float mix = mixSm.getNextValue(), level = levelSm.getNextValue(), drive = driveSm.getNextValue();
+
+        float cell[magvibe::pedal::maxCells] {};
+        for (int k = 1; k < magvibe::pedal::maxCells; ++k) cell[k] = cellMix[k].getNextValue();
 
         for (int c = 0; c < nch; ++c)
         {
@@ -227,7 +235,11 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                 // Clean at low Boost, dirtier as it rises: booster, phase splitter, LDR and C2, the volume knob, then the JFET. The booster and
                 // the JFET both turn the signal over, so the splitter sees it upside down (booster[] itself keeps it upright).
                 const double boosted = booster[c].process (juce::jlimit (-16.0, 16.0, (double) dry * drive * kVolts), boostParams, swing);
-                const double vibrato = pedalVibe[c].process (splitter[c].process (-boosted), gT, pedalLoad);
+                double vibrato = splitter[c].process (-boosted);
+                for (int k = 1; k < magvibe::pedal::maxCells; ++k)
+                    if (cell[k] > 0.0f) vibrato += (pedalVibe[c][k].process (vibrato, gP * magvibe::pedal::smallerCap[k], 0.0) - vibrato) * cell[k];
+                    else pedalVibe[c][k].reset();
+                vibrato = pedalVibe[c][0].process (vibrato, gP, pedalLoad);
                 const double gate = vibrato * pedalGainNow * 0.5 * level / drive;      // Level is the pedal's volume knob, ahead of the JFET
                 const double drain = fetzerComp[c].process (fetzer[c].process (gate, magvibe::fetzer::drain)) - fetzerIdle;
                 dcY[c] = dcPole * (dcY[c] + drain - dcX[c]);  dcX[c] = drain;       // the output capacitor
@@ -239,7 +251,7 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         if (nch == 2) spread.process (data[0][i], data[1][i]);
     }
     wheel.process (data[0], nch == 2 ? data[1] : data[0], n, wheelAmount, 2.5f);
-    ledDisplay.store (modeNow() != tremolo ? (float) bulb.value() : (float) juce::jlimit (0.0, 1.0, (double) light / 3.9));
+    ledDisplay.store (modeNow() == fullPedal ? (float) std::pow (pedalBulb.value(), 0.5) : modeNow() == vibrato ? (float) bulb.value() : (float) juce::jlimit (0.0, 1.0, (double) light / 3.9));
 }
 
 namespace
@@ -250,18 +262,20 @@ namespace
     {
         static const std::vector<Preset> t {
         { "Default", {  } },
+        { "Magi-Vibe 001", { { "mode", 2.0f }, { "cells", 4.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 100.0f }, { "lag", 10.0f }, { "mix", 50.0f } } },
         { "Slow Vibrato", { { "mode", 1.0f }, { "speed", 3.0f }, { "depth", 60.0f }, { "lag", 70.0f }, { "squash", 10.0f }, { "drive", 0.0f } } },
         { "Smooth Tremolo", { { "mode", 0.0f }, { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f } } },
         { "Fast Chop", { { "mode", 0.0f }, { "speed", 10.0f }, { "depth", 90.0f }, { "lag", 15.0f }, { "squash", 80.0f } } },
         { "Squarewave Stutter", { { "mode", 0.0f }, { "speed", 7.0f }, { "depth", 100.0f }, { "lag", 5.0f }, { "squash", 100.0f }, { "drive", 6.0f } } },
         { "Dirty Throb", { { "mode", 0.0f }, { "speed", 4.0f }, { "depth", 85.0f }, { "lag", 40.0f }, { "squash", 40.0f }, { "drive", 12.0f } } },
         { "Subtle Shimmer", { { "mode", 0.0f }, { "speed", 6.0f }, { "depth", 30.0f }, { "lag", 80.0f }, { "squash", 0.0f }, { "mix", 70.0f } } },
-        { "Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 100.0f }, { "lag", 18.0f } } },
-        { "Pushed Pedal", { { "mode", 2.0f }, { "boost", 50.0f }, { "speed", 4.2f }, { "depth", 100.0f }, { "lag", 18.0f } } },
+        { "Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 75.0f }, { "lag", 5.0f } } },
+        { "Pushed Pedal", { { "mode", 2.0f }, { "boost", 50.0f }, { "speed", 4.2f }, { "depth", 75.0f }, { "lag", 5.0f } } },
+        { "Four-Cell Vibrato", { { "mode", 2.0f }, { "cells", 4.0f }, { "boost", 0.0f }, { "speed", 5.5f }, { "depth", 100.0f }, { "lag", 10.0f } } },
         { "Warm Wobble", { { "mode", 1.0f }, { "speed", 5.0f }, { "depth", 100.0f }, { "lag", 30.0f }, { "squash", 10.0f } } },
         { "Swirl", { { "mode", 1.0f }, { "speed", 1.2f }, { "depth", 100.0f }, { "lag", 60.0f }, { "squash", 0.0f }, { "mix", 50.0f } } },
         { "Wide Vibrato", { { "mode", 1.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f }, { "stereo", 1.0f } } },
-        { "Wide Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 100.0f }, { "lag", 18.0f }, { "stereo", 1.0f } } },
+        { "Wide Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 75.0f }, { "lag", 5.0f }, { "stereo", 1.0f } } },
         { "Wide Tremolo", { { "mode", 0.0f }, { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f }, { "stereo", 1.0f }, { "width", 80.0f } } },
         { "Vibrato on the Wheel", { { "mode", 1.0f }, { "speed", 3.2f }, { "depth", 70.0f }, { "lag", 60.0f }, { "squash", 10.0f }, { "wheel", 20.0f } } }
         };
@@ -307,9 +321,12 @@ void MagVibeProcessor::setStateInformation (const void* data, int size)
         {
             // settings saved before Vibrato mode, stereo or Hidden Wheel existed keep the sound they were made with
             const bool hasMode = xml->getChildByAttribute ("id", "mode") != nullptr;
+            const bool hasCells = xml->getChildByAttribute ("id", "cells") != nullptr;
             const bool hasStereo = xml->getChildByAttribute ("id", "stereo") != nullptr;
             const bool hasWheel = xml->getChildByAttribute ("id", "wheel") != nullptr;
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            if (! hasCells)
+                if (auto* p = apvts.getParameter ("cells")) p->setValueNotifyingHost (0.0f);      // one cell
             if (! hasMode)
                 if (auto* p = apvts.getParameter ("mode")) p->setValueNotifyingHost (0.0f);
             if (! hasStereo)

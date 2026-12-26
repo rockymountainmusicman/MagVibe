@@ -23,9 +23,9 @@ public:
         fall = 1.0 - std::exp (-1.0 / (sampleRate * (0.020 + 0.120 * lag)));
     }
     void reset() { light = 0.5; }
-    double process (double osc, double depth)
+    double process (double osc, double depth) { return follow (0.5 + 0.5 * depth * osc); }
+    double follow (double target)
     {
-        const double target = 0.5 + 0.5 * depth * osc;
         light += (target - light) * (target > light ? rise : fall);
         return light;
     }
@@ -39,6 +39,25 @@ private:
 inline double ldrConductance (double light)
 {
     return 1.0 / 2.0e6 + 1.0 / 1.5e3 * std::pow (std::max (light, 1.0e-6), 0.8);
+}
+
+// The hand-built pedal: the Depth pot (25k) and R11 (1.8k) set the LED's current, so turning it up makes the LED brighter and the
+// bend reach higher notes. From three quarters up the LED swings all the way from dark to full; below that the swing narrows too,
+// so that Depth 0 stands still. The LED needs its own voltage before it lights at all, so it rests in the dark for part of every
+// swing. The LDR sits right against its LED: about 500 ohm fully lit.
+// Cells: the real pedal has one LDR. A Uni-Vibe has four around one bulb, and so can this one: each more phase stage bends the
+// pitch further, and the last two have smaller capacitors so that the high notes move as well.
+namespace pedal
+{
+    inline double ledLight (double osc, double depth)
+    {
+        const double swing = std::min (1.0, depth / 0.75);
+        const double dark = 0.3 * swing;
+        return std::max (0.0, (0.5 + 0.5 * swing * osc - dark) / (1.0 - dark)) * 1.8 / (1.8 + 25.0 * (1.0 - depth));
+    }
+    inline double ldrConductance (double light) { return 1.0 / 2.0e6 + 1.0 / 500.0 * std::pow (std::max (light, 1.0e-6), 0.8); }
+    constexpr int maxCells = 4;
+    constexpr double smallerCap[maxCells] = { 1.0, 1.0, 4.5, 4.5 };      // 0.1 uF, 0.1 uF, 22 nF, 22 nF
 }
 
 // One channel of the C2 / LDR phase shifter, solved with the trapezoidal rule, including whatever loads its output: the network
