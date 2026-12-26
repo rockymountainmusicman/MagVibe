@@ -105,8 +105,8 @@ void MagVibeProcessor::resetPedal()
     pedalGainNow = pedalGain;
 }
 
-// The gain that brings a picked note (0.2 V) back to its own loudness after the booster, splitter and JFET, so Boost changes the
-// tone and not the volume.
+// How far the volume knob in front of the JFET is open for a picked note (0.2 V) to come out as loud as it went in. The JFET makes
+// up about 14 dB, so that is well down, which keeps the JFET clean. It also makes Boost change the tone and not the volume.
 void MagVibeProcessor::solvePedalGain (float boost)
 {
     if (juce::approximatelyEqual (boost, solvedBoost)) return;
@@ -118,11 +118,12 @@ void MagVibeProcessor::solvePedalGain (float boost)
     for (int i = 0; i < n; ++i)
     {
         const double x = 0.2 * std::sin (juce::MathConstants<double>::twoPi * (i + 0.5) / n);
-        v[i] = magvibe::fetzer::drain (limit.f (striker::drain (vg + x, Rs) - idle));
+        v[i] = limit.f (striker::drain (vg + x, Rs) - idle);
         mean += v[i] / n;
     }
     for (double y : v) power += (y - mean) * (y - mean) / n;
-    pedalGain = 0.2 * std::sqrt (0.5) / std::sqrt (power);
+    const double jfetGain = (magvibe::fetzer::drain (-0.001) - magvibe::fetzer::drain (0.001)) / 0.002;
+    pedalGain = 0.2 * std::sqrt (0.5) / (std::sqrt (power) * jfetGain);
 }
 
 void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -216,14 +217,15 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             float pedalOut = 0.0f;
             if (wPedal > 0.0f)
             {
-                // Nearly clean at low Boost, dirtier as it rises: booster, phase splitter, LDR and C2, then the JFET. The booster and
+                // Clean at low Boost, dirtier as it rises: booster, phase splitter, LDR and C2, the volume knob, then the JFET. The booster and
                 // the JFET both turn the signal over, so the splitter sees it upside down (booster[] itself keeps it upright).
                 const double boosted = booster[c].process (juce::jlimit (-16.0, 16.0, (double) dry * drive * kVolts), boostParams, swing);
-                const double gate = pedalVibe[c].process (splitter[c].process (-boosted), gT, pedalLoad);
+                const double vibrato = pedalVibe[c].process (splitter[c].process (-boosted), gT, pedalLoad);
+                const double gate = vibrato * pedalGainNow * 0.5 * level / drive;      // Level is the pedal's volume knob, ahead of the JFET
                 const double drain = fetzerComp[c].process (fetzer[c].process (gate, magvibe::fetzer::drain)) - fetzerIdle;
                 dcY[c] = dcPole * (dcY[c] + drain - dcX[c]);  dcX[c] = drain;       // the output capacitor
                 const float d = (float) pedalDry[c][2].process (pedalDry[c][1].process (pedalDry[c][0].process (dry)));
-                pedalOut = (d * (1.0f - mix) + (float) (dcY[c] * pedalGainNow) / drive * mix) * 0.5f * level;
+                pedalOut = d * (1.0f - mix) * 0.5f * level + (float) dcY[c] * mix;
             }
             data[c][i] = wTrem >= 1.0f ? trem : trem * wTrem + vibOut * wVib + pedalOut * wPedal;
         }
