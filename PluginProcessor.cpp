@@ -261,14 +261,9 @@ namespace
         { "Warm Wobble", { { "mode", 1.0f }, { "speed", 5.0f }, { "depth", 100.0f }, { "lag", 30.0f }, { "squash", 10.0f } } },
         { "Swirl", { { "mode", 1.0f }, { "speed", 1.2f }, { "depth", 100.0f }, { "lag", 60.0f }, { "squash", 0.0f }, { "mix", 50.0f } } },
         { "Wide Vibrato", { { "mode", 1.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f }, { "stereo", 1.0f } } },
-<<<<<<< ours
-        { "Wide Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f }, { "stereo", 1.0f } } },
+        { "Wide Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 100.0f }, { "lag", 18.0f }, { "stereo", 1.0f } } },
         { "Wide Tremolo", { { "mode", 0.0f }, { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f }, { "stereo", 1.0f }, { "width", 80.0f } } },
         { "Vibrato on the Wheel", { { "mode", 1.0f }, { "speed", 3.2f }, { "depth", 70.0f }, { "lag", 60.0f }, { "squash", 10.0f }, { "wheel", 20.0f } } }
-=======
-        { "Wide Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 100.0f }, { "lag", 18.0f }, { "stereo", 1.0f } } },
-        { "Wide Tremolo", { { "mode", 0.0f }, { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f }, { "stereo", 1.0f }, { "width", 80.0f } } }
->>>>>>> theirs
         };
         return t;
     }
