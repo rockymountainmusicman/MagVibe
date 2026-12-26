@@ -4,7 +4,7 @@ An LED-driven photoresistor lights up quickly and fades slowly. The Mode menu ch
 - **Tremolo**: the photoresistor sits in a voltage divider with C2 (solved per sample), so it modulates level and low end.
 - **Vibrato**: the photoresistor and C2 form a phase shifter, so it bends the pitch and leaves the level steady.
 - **Full Pedal**: a whole hand-built pedal. A MOSFET booster (the Boost knob) feeds the vibrato, and a JFET stage follows it.
-  Turning Boost up changes the tone, not the volume.
+  Boost at 0 % is the pedal as built, with a fixed 5k resistor in the booster. Turning Boost up changes the tone, not the volume.
 
 The Output menu chooses Mono or Stereo. **Mono** treats each channel the same, as the pedal does. **Stereo** keeps the pedal in
 the centre and adds a copy shifted up a few cents on the left and one shifted down on the right (TheMitch's micro pitch voices).
