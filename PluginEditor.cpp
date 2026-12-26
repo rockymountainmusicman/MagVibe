@@ -3,6 +3,7 @@
 MagVibeEditor::MagVibeEditor (MagVibeProcessor& p) : AudioProcessorEditor (&p), proc (p)
 {
     setupKnob (boost, "boost", "BOOST",    " %",  0);
+    setupKnob (cells, "cells", "CELLS",    "",   0);
     setupKnob (speed, "speed", "SPEED",    " Hz", 2);
     setupKnob (depth, "depth", "DEPTH",    " %",  0);
     setupKnob (lag,   "lag",   "BULB LAG",  " %",  0);
@@ -91,8 +92,8 @@ void MagVibeEditor::resized()
     auto r = getLocalBounds().reduced (14);
     ledRect = juce::Rectangle<float> ((float) getWidth() - 46.f, 22.f, 18.f, 18.f);
     r.removeFromTop (60);
-    const int w = r.getWidth() / 11;
-    for (auto* k : { &boost, &speed, &depth, &lag, &squash, &drive, &mix, &detune, &time, &width, &level })
+    const int w = r.getWidth() / 12;
+    for (auto* k : { &boost, &cells, &speed, &depth, &lag, &squash, &drive, &mix, &detune, &time, &width, &level })
     {
         auto cell = r.removeFromLeft (w).reduced (6, 0);
         k->l.setBounds (cell.removeFromTop (20));
@@ -106,6 +107,6 @@ void MagVibeEditor::timerCallback()
     const bool pedal = modeBox.getSelectedId() == 3;      // Boost belongs to the full pedal
     const bool stereo = stereoBox.getSelectedId() == 2;   // Micro Pitch, Time and Width belong to the stereo output
     const auto show = [] (Knob& k, bool on) { k.s.setEnabled (on); k.s.setAlpha (on ? 1.0f : 0.35f); k.l.setAlpha (on ? 1.0f : 0.35f); };
-    show (boost, pedal); show (detune, stereo); show (time, stereo); show (width, stereo);
+    show (boost, pedal); show (cells, pedal); show (detune, stereo); show (time, stereo); show (width, stereo);
     repaint (ledRect.expanded (20.f).toNearestInt());
 }

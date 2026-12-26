@@ -58,7 +58,7 @@ private:
 
     std::atomic<float> *pSpeed = nullptr, *pDepth = nullptr, *pLag = nullptr, *pSquash = nullptr,
                        *pDrive = nullptr, *pMix = nullptr, *pLevel = nullptr, *pMode = nullptr, *pBoost = nullptr,
-                       *pStereo = nullptr, *pWidth = nullptr, *pDetune = nullptr, *pTime = nullptr;
+                       *pStereo = nullptr, *pWidth = nullptr, *pDetune = nullptr, *pTime = nullptr, *pCells = nullptr;
 
     double sr = 44100.0;
     double lfoPhase = 0.0;
@@ -71,7 +71,8 @@ private:
     // Full Pedal mode
     striker::Channel booster[kMaxCh];
     ufx::adaa::Shaper<ufx::adaa::AsymSoftLimit> splitter[kMaxCh] { { ufx::adaa::AsymSoftLimit { 2.7, 6.0 } }, { ufx::adaa::AsymSoftLimit { 2.7, 6.0 } } };
-    magvibe::PhaseStage pedalVibe[kMaxCh];
+    magvibe::PhaseStage pedalVibe[kMaxCh][magvibe::pedal::maxCells];
+    juce::SmoothedValue<float> cellMix[magvibe::pedal::maxCells];              // fades each extra cell in and out
     ufx::adaa::QuadAdaa2 fetzer[kMaxCh];
     ufx::adaa::Compensator fetzerComp[kMaxCh];
     ufx::adaa::LinearMatch pedalDry[kMaxCh][3];                     // the dry path gets the same tiny delay as the three stages
