@@ -33,8 +33,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout MagVibeProcessor::createLayo
         NormalisableRange<float> (-18.0f, 18.0f, 0.1f), 6.0f, AudioParameterFloatAttributes().withLabel ("dB")));
     // last, so the parameters before it keep their order for host automation
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", StringArray { "Tremolo", "Vibrato", "Full Pedal" }, 0));
+    // 0 % is the pedal as built: its booster has a fixed 5k resistor where the usual circuit has a 5k knob, which is the knob all the way down
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "boost", 1 }, "Boost",
-        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 20.0f, AudioParameterFloatAttributes().withLabel ("%")));
+        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, AudioParameterFloatAttributes().withLabel ("%")));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "stereo", 1 }, "Output", StringArray { "Mono", "Stereo" }, 0));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { "width", 1 }, "Width",
         NormalisableRange<float> (0.0f, 100.0f, 0.1f), 60.0f, AudioParameterFloatAttributes().withLabel ("%")));
@@ -245,12 +246,12 @@ namespace
         { "Squarewave Stutter", { { "mode", 0.0f }, { "speed", 7.0f }, { "depth", 100.0f }, { "lag", 5.0f }, { "squash", 100.0f }, { "drive", 6.0f } } },
         { "Dirty Throb", { { "mode", 0.0f }, { "speed", 4.0f }, { "depth", 85.0f }, { "lag", 40.0f }, { "squash", 40.0f }, { "drive", 12.0f } } },
         { "Subtle Shimmer", { { "mode", 0.0f }, { "speed", 6.0f }, { "depth", 30.0f }, { "lag", 80.0f }, { "squash", 0.0f }, { "mix", 70.0f } } },
-        { "Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 20.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f } } },
+        { "Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f } } },
         { "Pushed Pedal", { { "mode", 2.0f }, { "boost", 50.0f }, { "speed", 4.5f }, { "depth", 90.0f }, { "lag", 40.0f } } },
         { "Warm Wobble", { { "mode", 1.0f }, { "speed", 5.0f }, { "depth", 100.0f }, { "lag", 30.0f }, { "squash", 10.0f } } },
         { "Swirl", { { "mode", 1.0f }, { "speed", 1.2f }, { "depth", 100.0f }, { "lag", 60.0f }, { "squash", 0.0f }, { "mix", 50.0f } } },
         { "Wide Vibrato", { { "mode", 1.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f }, { "stereo", 1.0f } } },
-        { "Wide Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 20.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f }, { "stereo", 1.0f } } },
+        { "Wide Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f }, { "stereo", 1.0f } } },
         { "Wide Tremolo", { { "mode", 0.0f }, { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f }, { "stereo", 1.0f }, { "width", 80.0f } } }
         };
         return t;
