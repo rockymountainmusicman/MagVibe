@@ -52,7 +52,7 @@ jobs:
 
       - name: Linux package
         if: runner.os == 'Linux'
-        run: bash installer/linux/make-tar.sh build/MagVibe_artefacts/Release MagVibe
+        run: bash installer/linux/make-tar.sh build/MagVibe_artefacts/Release MagiVibe
 
       - name: Windows installer
         if: runner.os == 'Windows'
@@ -67,12 +67,33 @@ jobs:
           $version = (Select-String -Path CMakeLists.txt -Pattern '^project\(MagVibe VERSION ([0-9.]+)').Matches[0].Groups[1].Value
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyVersion=$version" installer\MagVibe.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item installer/Output/MagVibe-Setup.exe dist/
+          Copy-Item installer/Output/MagiVibe-Setup.exe dist/
+
+      # an old MagVibe and its shortcuts are on this machine first; the installer must replace them
+      - name: Windows installer test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vst3 = "$env:CommonProgramFiles\VST3\Umberfield Audio"; $menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Umberfield Audio"
+          New-Item -ItemType Directory -Force $menu | Out-Null
+          $was = "$menu\MagVibe.lnk", "$env:PUBLIC\Desktop\MagVibe.lnk"; $was | ForEach-Object { Set-Content $_ old }
+          $p = Start-Process dist\MagiVibe-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The installer ended with $($p.ExitCode)" }
+          $app = "$env:ProgramFiles\Umberfield Audio\MagVibe\MagVibe.exe"
+          foreach ($f in $app, "$vst3\MagVibe.vst3\Contents\x86_64-win\MagVibe.vst3", "$menu\MagiVibe.lnk") { if (-not (Test-Path $f)) { throw "Missing: $f" } }
+          foreach ($f in $was) { if (Test-Path $f) { throw "Still there: $f" } }
+          $run = Start-Process $app -PassThru; Start-Sleep 8
+          if ($run.HasExited) { throw "The app closed by itself with $($run.ExitCode)" }
+          Stop-Process $run
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pv.zip; Expand-Archive pv.zip pv
+          $v = Start-Process pv\pluginval.exe -ArgumentList '--strictness-level', '5', '--validate-in-process', '--validate', "`"$vst3\MagVibe.vst3`"" -Wait -PassThru -NoNewWindow
+          if ($v.ExitCode -ne 0) { throw "pluginval ended with $($v.ExitCode)" }
+          Write-Host "Installed, opened and validated"
 
       - uses: actions/upload-artifact@v6
         with:
-          name: MagVibe-${{ matrix.name }}
+          name: MagiVibe-${{ matrix.name }}
           path: |
-            dist/MagVibe-Setup.exe
+            dist/MagiVibe-Setup.exe
             dist/VST3
-            dist/MagVibe-Linux.tar.gz
+            dist/MagiVibe-Linux.tar.gz

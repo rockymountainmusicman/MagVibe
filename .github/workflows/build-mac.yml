@@ -33,9 +33,10 @@ jobs:
       - name: Mac installer
         run: |
           version=$(sed -nE 's/^project\(MagVibe VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
-          bash installer/mac/make-pkg.sh build/MagVibe_artefacts/Release MagVibe "MagVibe" "$version"
+          bash installer/mac/make-pkg.sh build/MagVibe_artefacts/Release MagVibe "MagiVibe" "$version"   # MagVibe is in the package IDs, which stay
+          mv dist/MagVibe-Mac.pkg dist/MagiVibe-Mac.pkg
 
       - uses: actions/upload-artifact@v6
         with:
-          name: MagVibe-Mac
-          path: dist/MagVibe-Mac.pkg
+          name: MagiVibe-Mac
+          path: dist/MagiVibe-Mac.pkg

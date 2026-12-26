@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(MagVibe VERSION 1.4.3 LANGUAGES C CXX)
+project(MagVibe VERSION 1.6.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -14,11 +14,19 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/icon.png")
     set(MV_ICON_ARGS ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/icon.png" ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/icons/icon-small.png")
 endif()
 
+# File names: Windows and the Mac keep the old one, so updates replace the old plugin and sessions find it by its file.
+# Linux had no earlier users, so its files have the new name. The codes and the bundle ID are the same on every system.
+set(FILE_NAME "MagVibe")
+if(UNIX AND NOT APPLE)
+    set(FILE_NAME "MagiVibe")
+endif()
+
 juce_add_plugin(MagVibe
-    PRODUCT_NAME "MagVibe"
+    PLUGIN_NAME "MagiVibe"      # what hosts show
+    PRODUCT_NAME "${FILE_NAME}"
     BUNDLE_ID com.ufxaudio.magvibe
     MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT "MagVibe needs your audio input to process it."
+    MICROPHONE_PERMISSION_TEXT "MagiVibe needs your audio input to process it."
     COMPANY_NAME "Umberfield Audio"
     PLUGIN_MANUFACTURER_CODE Spka
     PLUGIN_CODE Mgv1

@@ -5,7 +5,7 @@
 #include "StrikerDsp.h"
 #include "VibeStage.h"
 
-// MagVibe: circuit model of an optical vibrato/tremolo pedal.
+// MagiVibe (MagVibe until 1.4): circuit model of an optical vibrato/tremolo pedal.
 //   Q2 phase-shift oscillator  ->  LED (current set by the Depth pot)  ->  LDR (slow, vactrol-like lag)
 //   Audio: Q1 gain stage (gain ~1, soft-clips) -> R_source + C2 (0.1uF) -> LDR to ground || [C3 (0.22uF) -> R6 (1.5M)]
 // The LDR sits in a voltage divider with C2, so it changes both the level and the low-end content of the signal.
@@ -28,7 +28,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "MagVibe"; }
+    const juce::String getName() const override { return "MagiVibe"; }
     bool acceptsMidi() const override  { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
