@@ -254,6 +254,7 @@ namespace
     {
         static const std::vector<Preset> t {
         { "Default", {  } },
+        { "Magi-Vibe 001", { { "mode", 2.0f }, { "cells", 4.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 100.0f }, { "lag", 10.0f }, { "mix", 50.0f } } },
         { "Slow Vibrato", { { "mode", 1.0f }, { "speed", 3.0f }, { "depth", 60.0f }, { "lag", 70.0f }, { "squash", 10.0f }, { "drive", 0.0f } } },
         { "Smooth Tremolo", { { "mode", 0.0f }, { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f } } },
         { "Fast Chop", { { "mode", 0.0f }, { "speed", 10.0f }, { "depth", 90.0f }, { "lag", 15.0f }, { "squash", 80.0f } } },
@@ -262,7 +263,6 @@ namespace
         { "Subtle Shimmer", { { "mode", 0.0f }, { "speed", 6.0f }, { "depth", 30.0f }, { "lag", 80.0f }, { "squash", 0.0f }, { "mix", 70.0f } } },
         { "Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 75.0f }, { "lag", 5.0f } } },
         { "Pushed Pedal", { { "mode", 2.0f }, { "boost", 50.0f }, { "speed", 4.2f }, { "depth", 75.0f }, { "lag", 5.0f } } },
-        { "Four-Cell Swirl", { { "mode", 2.0f }, { "cells", 4.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 100.0f }, { "lag", 10.0f }, { "mix", 50.0f } } },
         { "Four-Cell Vibrato", { { "mode", 2.0f }, { "cells", 4.0f }, { "boost", 0.0f }, { "speed", 5.5f }, { "depth", 100.0f }, { "lag", 10.0f } } },
         { "Warm Wobble", { { "mode", 1.0f }, { "speed", 5.0f }, { "depth", 100.0f }, { "lag", 30.0f }, { "squash", 10.0f } } },
         { "Swirl", { { "mode", 1.0f }, { "speed", 1.2f }, { "depth", 100.0f }, { "lag", 60.0f }, { "squash", 0.0f }, { "mix", 50.0f } } },
