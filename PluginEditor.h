@@ -1,7 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
 
-// The panel, after Magi-Vibe 001, the hand-built pedal: hammered metal, black paint, and a sunburst around the light.
+// The panel, after Magi-Vibe 001, the hand-built pedal: hammered metal and black paint, with a 1930s jewel lamp for its light.
 class MagVibeEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:

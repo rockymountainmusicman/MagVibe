@@ -16,7 +16,7 @@ Controls: Mode, Output, Micro Pitch, Time and Width (Stereo only), Boost and Cel
 Licence note: JUCE is AGPLv3/commercial - see juce.com/juce-8-licence.
 
 ## Presets and window
-The panel is hammered gunmetal, after Magi-Vibe 001, the hand-built pedal; the name on it is traced from a photo of the pedal. A preset menu loads factory settings; presets never change the output level. The window is resizable. Mono, stereo and mono-in/stereo-out are supported.
+The panel is hammered gunmetal, after Magi-Vibe 001, the hand-built pedal; the name on it follows the brush strokes on the pedal. A preset menu loads factory settings; presets never change the output level. The window is resizable. Mono, stereo and mono-in/stereo-out are supported.
 
 ## Installing (Windows, Mac and Linux)
 

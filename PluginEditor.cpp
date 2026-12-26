@@ -7,7 +7,7 @@ namespace
     using R = juce::Rectangle<float>;
     using P = juce::Point<float>;
     const juce::Colour blackPaint (0xff0b0c0e), pointer (0xffd8301f), chalk (0xfff1efe8);
-    const P sun (450.0f, 342.0f);
+    const P lamp (450.0f, 343.0f);
     constexpr float lens = 21.0f;
 
     juce::Path lettered (const char* text, P topLeft, float scale)
@@ -31,24 +31,21 @@ namespace
         g.fillRect (b);
     }
 
-    juce::Path sunburst()
+    // 1930s streamlining: three speed lines on each side of the lamp, the middle one longest
+    juce::Path speedLines()
     {
-        // ten hand-painted rays, no two alike
-        static constexpr float turn[] { 0.02f, 0.66f, 1.22f, 1.86f, 2.50f, 3.10f, 3.80f, 4.38f, 5.05f, 5.64f };
-        static constexpr float reach[] { 52.0f, 47.0f, 51.0f, 53.0f, 47.0f, 53.0f, 48.0f, 52.0f, 48.0f, 50.0f };
         juce::Path p;
-        p.addEllipse (R (66.0f, 66.0f).withCentre (sun));
-        for (int i = 0; i < 10; ++i)
-        {
-            const P along (std::sin (turn[i]), -std::cos (turn[i])), across (-along.y, along.x);
-            juce::Path ray;
-            ray.startNewSubPath (sun + along * 28.0f + across * 10.0f);
-            ray.quadraticTo (sun + along * 42.0f + across * 8.0f, sun + along * reach[i] + across * 1.6f);
-            ray.quadraticTo (sun + along * (reach[i] + 2.0f), sun + along * reach[i] - across * 1.6f);
-            ray.quadraticTo (sun + along * 41.0f - across * 6.0f, sun + along * 28.0f - across * 10.0f);
-            ray.closeSubPath();
-            p.addPath (ray);
-        }
+        for (float side : { -1.0f, 1.0f })
+            for (int i = -1; i <= 1; ++i)
+            {
+                const float y = lamp.y + 11.0f * (float) i, from = i == 0 ? 42.0f : 40.0f, to = i == 0 ? 98.0f : 78.0f, t = 2.6f;
+                p.startNewSubPath (lamp.x + side * from, y - t);
+                p.lineTo (lamp.x + side * (to - 5.0f), y - t);
+                p.quadraticTo (lamp.x + side * to, y - t, lamp.x + side * to, y);
+                p.quadraticTo (lamp.x + side * to, y + t, lamp.x + side * (to - 5.0f), y + t);
+                p.lineTo (lamp.x + side * from, y + t);
+                p.closeSubPath();
+            }
         return p;
     }
 }
@@ -199,7 +196,7 @@ void MagVibeEditor::setupKnob (Knob& k, const juce::String& id, const juce::Stri
     k.s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 84, big ? 22 : 20);
     k.l.setText (t, juce::dontSendNotification);
     k.l.setJustificationType (juce::Justification::centred);
-    k.l.setFont (look.marker (big ? 30.0f : 18.0f));
+    k.l.setFont (look.marker (big ? 31.0f : 19.5f));
     k.l.setBorderSize ({});
     k.l.setInterceptsMouseClicks (false, false);
     content.addAndMakeVisible (k.l);
@@ -223,13 +220,22 @@ void MagVibeEditor::drawStill (juce::Graphics& g)
 
     painted (g, lettered (lettering::name, { 204.0f, 186.0f }, 1.0f));
     painted (g, lettered (lettering::signature, { 826.0f, 532.0f }, 0.52f));
-    painted (g, sunburst());
+    painted (g, speedLines());
 
-    // the bezel of the light
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff3f4f6), sun.x - lens, sun.y - lens, juce::Colour (0xff5b6067), sun.x + lens, sun.y + lens, false));
-    g.fillEllipse (R (2.0f * lens + 9.0f, 2.0f * lens + 9.0f).withCentre (sun));
-    g.setColour (blackPaint);
-    g.fillEllipse (R (2.0f * lens + 3.0f, 2.0f * lens + 3.0f).withCentre (sun));
+    // the lamp's holder: stepped chrome rings, as on a 1930s radio
+    const auto ring = [&] (float radius, juce::uint32 top, juce::uint32 bottom)
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colour (top), lamp.x - radius * 0.6f, lamp.y - radius, juce::Colour (bottom), lamp.x + radius * 0.6f, lamp.y + radius, false));
+        g.fillEllipse (R (2.0f * radius, 2.0f * radius).withCentre (lamp));
+    };
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.fillEllipse (R (72.0f, 72.0f).withCentre (lamp.translated (1.5f, 2.5f)));
+    ring (35.0f, 0xff0b0c0e, 0xff0b0c0e);
+    ring (33.5f, 0xfff6f7f8, 0xff666a70);
+    ring (29.5f, 0xff4a4d52, 0xffd8dade);
+    ring (28.0f, 0xfff0f1f3, 0xff7b7f85);
+    ring (24.0f, 0xff33353a, 0xffb9bcc1);
+    ring (22.5f, 0xff0b0c0e, 0xff0b0c0e);
 }
 
 void MagVibeEditor::paint (juce::Graphics& g)
@@ -248,14 +254,29 @@ void MagVibeEditor::paint (juce::Graphics& g)
     // the red LED
     g.addTransform (juce::AffineTransform::scale (scale));
     const float l = juce::jlimit (0.0f, 1.0f, led);
-    const auto jewel = R (2.0f * lens, 2.0f * lens).withCentre (sun);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff4a0906).interpolatedWith (juce::Colour (0xffff7a55), l), sun.translated (-3.0f, -4.0f),
-                                             juce::Colour (0xff1d0302).interpolatedWith (juce::Colour (0xffe01808), l), sun.translated (lens, lens * 0.4f), true));
-    g.fillEllipse (jewel);
-    g.setColour (juce::Colours::white.withAlpha (0.30f + 0.30f * l));
-    g.fillEllipse (R (11.0f, 6.0f).withCentre (sun.translated (-6.0f, -11.0f)));
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffff3b1d).withAlpha (0.55f * l), sun, juce::Colour (0x00ff3b1d), sun.translated (86.0f, 0.0f), true));
-    g.fillEllipse (R (172.0f, 172.0f).withCentre (sun));
+    const auto red = [l] (float shade) { return juce::Colour (0xff2a0403).interpolatedWith (juce::Colour (0xffff3a1e), juce::jlimit (0.0f, 1.0f, 0.10f + 0.20f * shade + l * (0.55f + 0.45f * shade))); };
+    // a cut glass jewel: eight facets around a flat top, each catching the light differently
+    const auto corner = [] (float radius, int i) { const float a = juce::MathConstants<float>::twoPi * ((float) i + 0.5f) / 8.0f; return lamp + P (std::sin (a), -std::cos (a)) * radius; };
+    g.setColour (red (0.2f));
+    g.fillEllipse (R (2.0f * lens, 2.0f * lens).withCentre (lamp));
+    static constexpr float shade[] { 0.55f, 0.20f, 0.05f, 0.15f, 0.35f, 0.60f, 0.85f, 1.0f };
+    juce::Path top;
+    for (int i = 0; i < 8; ++i)
+    {
+        juce::Path facet;
+        facet.addQuadrilateral (corner (lens, i).x, corner (lens, i).y, corner (lens, i + 1).x, corner (lens, i + 1).y,
+                                corner (11.5f, i + 1).x, corner (11.5f, i + 1).y, corner (11.5f, i).x, corner (11.5f, i).y);
+        g.setColour (red (shade[i]));
+        g.fillPath (facet);
+        if (i == 0) top.startNewSubPath (corner (11.5f, i)); else top.lineTo (corner (11.5f, i));
+    }
+    top.closeSubPath();
+    g.setGradientFill (juce::ColourGradient (red (1.0f).interpolatedWith (juce::Colour (0xffffc9a8), 0.7f * l), lamp, red (0.6f), lamp.translated (12.0f, 6.0f), true));
+    g.fillPath (top);
+    g.setColour (juce::Colours::white.withAlpha (0.35f + 0.25f * l));
+    g.fillEllipse (R (6.0f, 3.5f).withCentre (lamp.translated (-9.5f, -12.5f)));
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffff3b1d).withAlpha (0.55f * l), lamp, juce::Colour (0x00ff3b1d), lamp.translated (86.0f, 0.0f), true));
+    g.fillEllipse (R (172.0f, 172.0f).withCentre (lamp));
 }
 
 void MagVibeEditor::resized()
@@ -294,5 +315,5 @@ void MagVibeEditor::timerCallback()
     const float now = proc.ledDisplay.load();
     if (std::abs (now - led) < 0.004f) return;
     led = now;
-    repaint ((R (174.0f, 174.0f).withCentre (sun) * ((float) getWidth() / (float) baseW)).getSmallestIntegerContainer());
+    repaint ((R (174.0f, 174.0f).withCentre (lamp) * ((float) getWidth() / (float) baseW)).getSmallestIntegerContainer());
 }
