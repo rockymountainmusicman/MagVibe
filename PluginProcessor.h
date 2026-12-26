@@ -66,7 +66,7 @@ private:
     double vC2[kMaxCh] {}, i2p[kMaxCh] {}, vC3[kMaxCh] {}, i3p[kMaxCh] {};
     magvibe::StereoSpread spread;
     // Vibrato mode
-    magvibe::BulbLag bulb;
+    magvibe::BulbLag bulb, pedalBulb;
     magvibe::PhaseStage vibe[kMaxCh];
     // Full Pedal mode
     striker::Channel booster[kMaxCh];

@@ -79,7 +79,7 @@ void MagVibeProcessor::prepareToPlay (double sampleRate, int)
     sr = sampleRate;
     lfoPhase = 0.0; light = 0.0f;
     for (int c = 0; c < kMaxCh; ++c) vC2[c] = i2p[c] = vC3[c] = i3p[c] = 0.0;
-    bulb.reset();
+    bulb.reset(); pedalBulb.reset();
     for (auto& v : vibe) v.reset();
     for (int m = 0; m < numModes; ++m) { weight[m].reset (sr, 0.03); weight[m].setCurrentAndTargetValue (m == modeNow() ? 1.0f : 0.0f); }
     resetPedal();
@@ -161,7 +161,7 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const double b2 = T / (2.0 * kC2), b3 = T / (2.0 * kC3);
     const double Gs = 1.0 / (kRsource + b2), G3 = 1.0 / b3, G6 = 1.0 / kR6;
     const double Kc = G3 * G6 / (G6 + G3);
-    bulb.prepare (sr, lag);
+    bulb.prepare (sr, lag); pedalBulb.prepare (sr, lag);
     const double vibLoad = b2 * G6, pedalLoad = b2 * (G6 + 1.0 / magvibe::fetzer::gateOhms);
     solvePedalGain (pBoost->load());
     striker::Params boostParams; boostParams.boost = pBoost->load() * 0.01; boostParams.match = false;
@@ -187,6 +187,7 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const float wTrem = weight[tremolo].getNextValue(), wVib = weight[vibrato].getNextValue(), wPedal = weight[fullPedal].getNextValue();
         pedalGainNow += (pedalGain - pedalGainNow) * pedalGlide;
         const double gT = b2 * magvibe::ldrConductance (bulb.process (2.0 * u - 1.0, depth));
+        const double gP = b2 * magvibe::pedal::ldrConductance (pedalBulb.follow (magvibe::pedal::ledLight (2.0 * u - 1.0, depth)));
         const float mix = mixSm.getNextValue(), level = levelSm.getNextValue(), drive = driveSm.getNextValue();
 
         for (int c = 0; c < nch; ++c)
@@ -220,7 +221,7 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                 // Clean at low Boost, dirtier as it rises: booster, phase splitter, LDR and C2, the volume knob, then the JFET. The booster and
                 // the JFET both turn the signal over, so the splitter sees it upside down (booster[] itself keeps it upright).
                 const double boosted = booster[c].process (juce::jlimit (-16.0, 16.0, (double) dry * drive * kVolts), boostParams, swing);
-                const double vibrato = pedalVibe[c].process (splitter[c].process (-boosted), gT, pedalLoad);
+                const double vibrato = pedalVibe[c].process (splitter[c].process (-boosted), gP, pedalLoad);
                 const double gate = vibrato * pedalGainNow * 0.5 * level / drive;      // Level is the pedal's volume knob, ahead of the JFET
                 const double drain = fetzerComp[c].process (fetzer[c].process (gate, magvibe::fetzer::drain)) - fetzerIdle;
                 dcY[c] = dcPole * (dcY[c] + drain - dcX[c]);  dcX[c] = drain;       // the output capacitor
@@ -231,7 +232,7 @@ void MagVibeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
         if (nch == 2) spread.process (data[0][i], data[1][i]);
     }
-    ledDisplay.store (modeNow() != tremolo ? (float) bulb.value() : (float) juce::jlimit (0.0, 1.0, (double) light / 3.9));
+    ledDisplay.store (modeNow() == fullPedal ? (float) std::pow (pedalBulb.value(), 0.5) : modeNow() == vibrato ? (float) bulb.value() : (float) juce::jlimit (0.0, 1.0, (double) light / 3.9));
 }
 
 namespace
@@ -248,12 +249,12 @@ namespace
         { "Squarewave Stutter", { { "mode", 0.0f }, { "speed", 7.0f }, { "depth", 100.0f }, { "lag", 5.0f }, { "squash", 100.0f }, { "drive", 6.0f } } },
         { "Dirty Throb", { { "mode", 0.0f }, { "speed", 4.0f }, { "depth", 85.0f }, { "lag", 40.0f }, { "squash", 40.0f }, { "drive", 12.0f } } },
         { "Subtle Shimmer", { { "mode", 0.0f }, { "speed", 6.0f }, { "depth", 30.0f }, { "lag", 80.0f }, { "squash", 0.0f }, { "mix", 70.0f } } },
-        { "Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 100.0f }, { "lag", 18.0f } } },
-        { "Pushed Pedal", { { "mode", 2.0f }, { "boost", 50.0f }, { "speed", 4.2f }, { "depth", 100.0f }, { "lag", 18.0f } } },
+        { "Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 75.0f }, { "lag", 5.0f } } },
+        { "Pushed Pedal", { { "mode", 2.0f }, { "boost", 50.0f }, { "speed", 4.2f }, { "depth", 75.0f }, { "lag", 5.0f } } },
         { "Warm Wobble", { { "mode", 1.0f }, { "speed", 5.0f }, { "depth", 100.0f }, { "lag", 30.0f }, { "squash", 10.0f } } },
         { "Swirl", { { "mode", 1.0f }, { "speed", 1.2f }, { "depth", 100.0f }, { "lag", 60.0f }, { "squash", 0.0f }, { "mix", 50.0f } } },
         { "Wide Vibrato", { { "mode", 1.0f }, { "speed", 4.5f }, { "depth", 80.0f }, { "lag", 40.0f }, { "stereo", 1.0f } } },
-        { "Wide Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 100.0f }, { "lag", 18.0f }, { "stereo", 1.0f } } },
+        { "Wide Hand-Built Pedal", { { "mode", 2.0f }, { "boost", 0.0f }, { "speed", 4.2f }, { "depth", 75.0f }, { "lag", 5.0f }, { "stereo", 1.0f } } },
         { "Wide Tremolo", { { "mode", 0.0f }, { "speed", 5.5f }, { "depth", 80.0f }, { "lag", 60.0f }, { "squash", 20.0f }, { "stereo", 1.0f }, { "width", 80.0f } } }
         };
         return t;

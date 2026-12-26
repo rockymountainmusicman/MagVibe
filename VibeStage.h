@@ -23,9 +23,9 @@ public:
         fall = 1.0 - std::exp (-1.0 / (sampleRate * (0.020 + 0.120 * lag)));
     }
     void reset() { light = 0.5; }
-    double process (double osc, double depth)
+    double process (double osc, double depth) { return follow (0.5 + 0.5 * depth * osc); }
+    double follow (double target)
     {
-        const double target = 0.5 + 0.5 * depth * osc;
         light += (target - light) * (target > light ? rise : fall);
         return light;
     }
@@ -39,6 +39,19 @@ private:
 inline double ldrConductance (double light)
 {
     return 1.0 / 2.0e6 + 1.0 / 1.5e3 * std::pow (std::max (light, 1.0e-6), 0.8);
+}
+
+// The hand-built pedal: the Depth pot (25k) and R11 (1.8k) set the LED's current, so turning it up makes the LED brighter and the
+// bend reach higher notes. From three quarters up the LED swings all the way from dark to full; below that the swing narrows too,
+// so that Depth 0 stands still. The LDR sits right against its LED: about 300 ohm fully lit.
+namespace pedal
+{
+    inline double ledLight (double osc, double depth)
+    {
+        const double swing = std::min (1.0, depth / 0.75);
+        return (0.5 + 0.5 * swing * osc) * 1.8 / (1.8 + 25.0 * (1.0 - depth));
+    }
+    inline double ldrConductance (double light) { return 1.0 / 2.0e6 + 1.0 / 300.0 * std::pow (std::max (light, 1.0e-6), 0.8); }
 }
 
 // One channel of the C2 / LDR phase shifter, solved with the trapezoidal rule, including whatever loads its output: the network
